@@ -62,6 +62,15 @@ test('served Monaco AMD assets load the patched sanitizer and remove unsafe HTML
         .hasAttribute('onerror'),
       false,
     );
+    const reparsed = dom.window.document.createElement('div');
+    reparsed.innerHTML = purifier.sanitize(
+      "<form><div>{</form><form>{constructor.constructor('alert(1)')()}</form>}",
+      { SAFE_FOR_TEMPLATES: true },
+    );
+    assert.ok(
+      !/\{\{|\}\}/.test(reparsed.textContent),
+      'Nested forms must not reassemble template expressions after sanitization',
+    );
   } finally {
     dom.window.close();
   }

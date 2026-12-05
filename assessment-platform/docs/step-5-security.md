@@ -31,6 +31,32 @@ release aggregates only. Student DB roles cannot SELECT hidden testcase cipherte
 diagnostics. Admin browser hidden-case editing is deliberately privileged; treat that device
 and session as sensitive, never cache/export raw hidden tests or ship them in a public preview.
 
+## CI dependency audit correction executed 2026-12-05
+
+The GitHub audit failure was reproduced against the npm registry. Its legacy response counted
+two affected versions of `glob` under one advisory, so the summary contained nine moderate
+findings across eight advisory records. The custom gate incorrectly required those totals
+to equal the number of unique advisories and exited with an unverified audit.
+
+The gate now accepts totals counted by either advisory or affected-version finding, preserves
+the registry totals, and uses the same units when crediting a verified local patch. Unknown
+severities, malformed findings, and unexplained totals still fail verification. Diagnostics
+now identify the failing severity and counts. High/critical rejection remains enforced.
+
+The live audit also identified four high and one critical finding. Targeted overrides update
+`cross-spawn` 7.0.6 to [7.1.1](https://github.com/advisories/GHSA-w3gc-668g-rf8f), `ws` 8.22.0
+to [8.23.0](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), and `monaco-editor > dompurify`
+3.4.17 to [3.5.0](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j). The Monaco asset preparer
+also requires the new sanitizer version, and its regression test checks that nested forms
+cannot reassemble a template expression after sanitized HTML is reparsed.
+
+After the lockfile update, both `node scripts/audit-dependencies.mjs` and its `--prod` variant
+returned `deployGatePassed: true` and exit 0, with **0 high and 0 critical** findings. The full
+audit retains **8 moderate** findings; the production audit retains **1 moderate** finding.
+The raw and reviewed reports are saved under ignored `artifacts/security/`. Frozen offline
+installation and the audit/Monaco regression tests passed. This records the registry state
+on this date; future advisories still require review.
+
 ## CI dependency correction executed 2026-11-23
 
 GitHub's audit gate rejected `effect@3.20.0` from `prisma > @prisma/config` for

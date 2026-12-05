@@ -16,7 +16,10 @@ const advisoryId = 'GHSA-vfj7-8cjw-p6xm';
 function report(advisories) {
   const vulnerabilities = { info: 0, low: 0, moderate: 0, high: 0, critical: 0 };
   for (const advisory of advisories) vulnerabilities[advisory.severity]++;
-  return { advisories, metadata: { vulnerabilities } };
+  return {
+    advisories: Object.fromEntries(advisories.map((advisory, index) => [String(index), advisory])),
+    metadata: { vulnerabilities },
+  };
 }
 const finding = {
   github_advisory_id: advisoryId,
@@ -125,6 +128,69 @@ test('inconsistent registry data cannot pass the gate', () => {
   const invalid = report([finding]);
   invalid.metadata.vulnerabilities.high = 0;
   assert.throws(() => reviewDependencyAudit(invalid), /counts are inconsistent/);
+});
+
+test('legacy registry summaries may count multiple affected versions of one advisory', () => {
+  const advisory = {
+    github_advisory_id: 'GHSA-c6wh-w8c3-cv3g',
+    module_name: 'glob',
+    severity: 'moderate',
+    findings: [{ version: '13.0.6' }, { version: '7.2.3' }],
+  };
+  for (const count of [1, 2]) {
+    const registry = report([advisory]);
+    registry.metadata.vulnerabilities.moderate = count;
+    const review = reviewDependencyAudit(registry);
+    assert.equal(review.vulnerabilities.moderate, count);
+    assert.equal(review.unresolvedVulnerabilities.moderate, count);
+    assert.equal(review.deployGatePassed, true);
+    assert.deepEqual(review.remediations, []);
+  }
+});
+
+test('multiple affected versions of high or critical advisories still block deployment', () => {
+  for (const severity of ['high', 'critical']) {
+    const registry = report([
+      {
+        ...finding,
+        severity,
+        github_advisory_id: 'GHSA-another-advisory',
+        findings: [{ version: '1.0.0' }, { version: '2.0.0' }],
+      },
+    ]);
+    registry.metadata.vulnerabilities[severity] = 2;
+    const review = reviewDependencyAudit(registry);
+    assert.equal(review.unresolvedVulnerabilities[severity], 2);
+    assert.equal(review.deployGatePassed, false);
+  }
+});
+
+test('verified patch accounting uses the same units as the registry summary', () => {
+  const registry = report([{ ...finding, findings: [{ version: '3.0.3' }, { version: '3.0.3' }] }]);
+  registry.metadata.vulnerabilities.high = 2;
+  const review = reviewDependencyAudit(registry, () => ({ advisoryId }));
+  assert.equal(review.vulnerabilities.high, 2);
+  assert.equal(review.unresolvedVulnerabilities.high, 0);
+  assert.equal(review.remediations.length, 1);
+  assert.equal(review.deployGatePassed, true);
+});
+
+test('unexplained totals and malformed advisory records cannot pass the gate', () => {
+  for (const count of [-1, 0, 2, 0.5, '1', undefined]) {
+    const registry = report([finding]);
+    registry.metadata.vulnerabilities.high = count;
+    assert.throws(() => reviewDependencyAudit(registry), /counts are inconsistent for high/);
+  }
+  for (const advisory of [
+    { ...finding, severity: 'unknown' },
+    { ...finding, findings: [] },
+    { ...finding, findings: [null] },
+    { ...finding, findings: [{ version: 3 }] },
+  ]) {
+    const registry = report([]);
+    registry.advisories['1'] = advisory;
+    assert.throws(() => reviewDependencyAudit(registry), /Registry advisory .* invalid/);
+  }
 });
 
 test('a clean registry response passes without applying any exception', () => {

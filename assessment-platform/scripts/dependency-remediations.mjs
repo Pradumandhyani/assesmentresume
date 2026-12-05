@@ -79,12 +79,28 @@ export function reviewDependencyAudit(report, verifyPatch = verifyBracesPatch) {
   const unresolvedVulnerabilities = { ...vulnerabilities };
   const remediations = [];
   const advisories = Object.values(report.advisories);
-  for (const severity of ['info', 'low', 'moderate', 'high', 'critical']) {
-    assert.equal(
-      vulnerabilities[severity],
-      advisories.filter((advisory) => advisory.severity === severity).length,
-      'Registry advisory counts are inconsistent',
+  const severities = ['info', 'low', 'moderate', 'high', 'critical'];
+  for (const advisory of advisories) {
+    assert.ok(severities.includes(advisory?.severity), 'Registry advisory severity is invalid');
+    assert.ok(
+      Array.isArray(advisory.findings) &&
+        advisory.findings.length > 0 &&
+        advisory.findings.every((finding) => typeof finding?.version === 'string'),
+      'Registry advisory findings are invalid',
     );
+  }
+  const countFindings = {};
+  for (const severity of severities) {
+    const entries = advisories.filter((advisory) => advisory.severity === severity);
+    const findings = entries.reduce((total, advisory) => total + advisory.findings.length, 0);
+    const count = vulnerabilities[severity];
+    // Legacy npm audit responses can count affected versions (findings), rather than
+    // unique advisories. Accept either complete accounting, never unexplained totals.
+    assert.ok(
+      Number.isSafeInteger(count) && count >= 0 && (count === entries.length || count === findings),
+      `Registry advisory counts are inconsistent for ${severity}: summary=${count}, advisories=${entries.length}, findings=${findings}`,
+    );
+    countFindings[severity] = count !== entries.length;
   }
   for (const advisory of advisories) {
     if (
@@ -97,7 +113,7 @@ export function reviewDependencyAudit(report, verifyPatch = verifyBracesPatch) {
       continue;
     try {
       remediations.push({ ...verifyPatch(), verified: true });
-      unresolvedVulnerabilities.high--;
+      unresolvedVulnerabilities.high -= countFindings.high ? advisory.findings.length : 1;
     } catch {
       remediations.push({
         advisoryId,

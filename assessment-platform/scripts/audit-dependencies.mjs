@@ -40,8 +40,9 @@ if (result.error || parsed.error || !parsed.metadata?.vulnerabilities) {
 let assessment;
 try {
   assessment = reviewDependencyAudit(parsed);
-} catch {
+} catch (error) {
   console.error('Dependency audit returned inconsistent advisories. Audit is unverified.');
+  console.error(error instanceof Error ? error.message : String(error));
   process.exit(2);
 }
 const review = {

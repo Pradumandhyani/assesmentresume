@@ -4,7 +4,7 @@ import ts from 'typescript';
 
 export const monacoBundle = 'editor-BdtEMBbM.js';
 export const purifierAsset = 'assessment-dompurify.js';
-export const purifierVersion = '3.4.17';
+export const purifierVersion = '3.5.0';
 const reviewedBundleHash = 'e1e745003eb416b7ca6a1956a333e6f8434ff48381824858cb63c99e9c8f8acf';
 
 /**
