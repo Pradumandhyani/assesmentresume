@@ -72,10 +72,15 @@ describe('institution and student entry forms', () => {
     await userEvent.type(screen.getByLabelText('Student name'), 'Student One');
     await userEvent.type(screen.getByLabelText('Student email'), 'student@example.test');
     await userEvent.type(screen.getByLabelText('Password'), 'password-for-student');
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText('Password')).toHaveValue('password-for-student');
+    expect(fetch).not.toHaveBeenCalled();
     await userEvent.type(screen.getByLabelText('Course'), 'B.Tech CSE');
     await userEvent.click(screen.getByRole('button', { name: 'Save student' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Student added');
     expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
     expect(fetch).toHaveBeenCalledWith(
       '/api/v1/admin/institutions/institution-1/students',
       expect.objectContaining({

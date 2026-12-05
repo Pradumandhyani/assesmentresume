@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, type FormEvent } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAdminMutation } from '@/hooks/use-admin';
 import type { NewStudent } from '@/types/admin';
 import { Field } from '@/components/ui/management';
@@ -12,6 +13,7 @@ export function StudentEntry({ institutionId }: { institutionId: string }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [reading, setReading] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const readVersion = useRef(0);
   const create = useAdminMutation<Created, NewStudent>(
@@ -39,6 +41,7 @@ export function StudentEntry({ institutionId }: { institutionId: string }) {
       {
         onSuccess: () => {
           form.reset();
+          setPasswordVisible(false);
           create.reset();
           setSuccess('Student added. They can sign in using their student ID and password.');
         },
@@ -70,6 +73,7 @@ export function StudentEntry({ institutionId }: { institutionId: string }) {
           aria-pressed={mode === 'single'}
           onClick={() => {
             setMode('single');
+            setPasswordVisible(false);
             setSuccess('');
           }}
         >
@@ -110,15 +114,31 @@ export function StudentEntry({ institutionId }: { institutionId: string }) {
                 htmlFor="studentPassword"
                 hint="At least 12 characters. Share these credentials with the student."
               >
-                <input
-                  id="studentPassword"
-                  name="password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={12}
-                  maxLength={1024}
-                />
+                <div className="password-input">
+                  <input
+                    id="studentPassword"
+                    name="password"
+                    type={passwordVisible ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    minLength={12}
+                    maxLength={1024}
+                  />
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+                    aria-pressed={passwordVisible}
+                    aria-controls="studentPassword"
+                    onClick={() => setPasswordVisible((visible) => !visible)}
+                  >
+                    {passwordVisible ? (
+                      <EyeOff size={18} aria-hidden="true" />
+                    ) : (
+                      <Eye size={18} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </Field>
               <Field label="Cohort (optional)" htmlFor="cohort">
                 <input id="cohort" name="cohort" maxLength={100} />

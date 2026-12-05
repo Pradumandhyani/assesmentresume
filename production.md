@@ -1,5 +1,37 @@
 # Production deployment: Railway and Vercel
 
+## Institution and assessment release status — 30 November 2026
+
+The 404 was caused by an outdated `admin-api` release from 23 November. It predated the
+institution routes and the assessment form's `poolSelection` and `audience` fields.
+The administration API was redeployed successfully from current `master` (commit
+`a2f8e1e61860fc97a68d1fd263c80962ad64490b`) on 30 November.
+
+The production database now has all **seven** completed migrations. The two additive
+migrations `20261127000000_institutions` and `20261128000000_student_courses` were applied
+with verified TLS after checking the existing migration checksums. Counts were preserved:
+2 users, 1 student, 0 assessments, 417 question versions and 2,845 test cases. There are
+already 20 published questions compatible with the default assessment rules; no seed was run.
+
+The current backend builds successfully. All 19 institution/admin integration tests and
+33 administration UI tests pass. The rebuilt institution and assessment services also passed
+checks against the migrated production database using `assessment_runtime_admin`: institution
+listing/saving, default full-bank assessment creation and assessment creation with assignments.
+Every verification write was rolled back, including audit and idempotency records.
+
+Live verification confirms the Railway route now responds with its expected authentication
+status (401 without an administrator session), rather than 404. An authenticated request through
+the Vercel admin proxy returns 200 for both the institution list and assessment list. The current
+production database contains no institutions or assessments yet, so both lists correctly return
+zero rows.
+
+The Railway workspace reports the `HOBBY` plan. The `admin-api` source remains connected to
+GitHub, but it has no automatic repository trigger; deploy the API after future backend changes.
+Keep database migrations and API deployment together for schema-backed features.
+
+Private migration, rollback-verification, deployment, and live-verification evidence is in
+`assessment-platform/.local/production/institutions-*.json` and `institutions-migrate.log`.
+
 ## Live deployment verified on 29 October 2026
 
 | Application | Live URL                                        | Backend                                          |
@@ -160,7 +192,7 @@ and generated files out of source uploads. Application logic and source datasets
 
 ### Production database and runtime identities
 
-- PostgreSQL **17.11**, database `assessment_production`, UTC timestamps. All five
+- PostgreSQL **17.11**, database `assessment_production`, UTC timestamps. All seven
   Prisma migrations completed and were verified in `_prisma_migrations`. No reset or
   replacement of an existing database occurred.
 - A persistent new PostgreSQL volume and a persistent new Redis volume were created.

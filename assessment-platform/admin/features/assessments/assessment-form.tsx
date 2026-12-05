@@ -68,6 +68,7 @@ export function AssessmentForm({
   );
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    save.reset();
     const form = new FormData(event.currentTarget);
     const value = (key: string) => String(form.get(key) ?? '');
     const count = (key: string) => Number(value(key));
@@ -157,7 +158,14 @@ export function AssessmentForm({
     });
   }
   return (
-    <form onSubmit={submit} className="management-form">
+    <form
+      onSubmit={submit}
+      onChange={() => {
+        if (errors.length) setErrors([]);
+        if (save.isError) save.reset();
+      }}
+      className="management-form"
+    >
       <fieldset disabled={save.isPending}>
         {!initial && (
           <section className="panel form-panel">

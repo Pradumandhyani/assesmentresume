@@ -141,7 +141,8 @@ function Workspace({
     cache = useQueryClient();
   const a = attempt.data;
   const clock = useExamClock(attempt.meta.serverNow, a.expiresAt, attempt.timing);
-  const readOnly = a.status !== 'IN_PROGRESS' || clock.expired || !clock.synchronized;
+  // Keep local work and retries available offline; the server-anchored deadline still applies.
+  const readOnly = a.status !== 'IN_PROGRESS' || clock.expired;
   useEffect(() => {
     if (readOnly) return;
     let active = true,
@@ -528,7 +529,7 @@ function Workspace({
             ? `Connection interrupted. ${connectionError} Local edits are retained in this tab.`
             : storageError
               ? 'Browser recovery storage is unavailable. Save to the server before leaving.'
-              : 'Confirming the server clock. Editing will resume after synchronization.'}
+              : 'Confirming the server clock. You can keep working while we reconnect.'}
           <button onClick={refresh}>Reconnect</button>
         </div>
       )}
