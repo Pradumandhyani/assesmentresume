@@ -75,6 +75,7 @@ describe('institution student entry over HTTP and PostgreSQL', () => {
 
   it('requires authentication and institution details and creates institutions idempotently', async () => {
     expect((await fetch(base + '/admin/institutions')).status).toBe(401);
+    expect((await fetch(base + '/admin/students/filters')).status).toBe(401);
     expect((await request('/admin/institutions', 'POST', { name: 'Incomplete' })).status).toBe(400);
     const key = randomUUID();
     const first = await envelope<{ id: string }>(
@@ -420,9 +421,102 @@ describe('institution student entry over HTTP and PostgreSQL', () => {
     expect(JSON.stringify(await invalid.json())).toContain('opensAt');
   });
 
+  it('scopes course and batch options and combines student filters across pages', async () => {
+    expect(
+      (
+        await request(`/admin/institutions/${institutionId}/students/import`, 'POST', {
+          students: [
+            { ...student('FILTER-CSE-2027'), cohort: '2027' },
+            { ...student('FILTER-CSE-2028'), cohort: '2028' },
+            { ...student('FILTER-MBA-2029'), course: 'MBA', cohort: '2029' },
+            { ...student('FILTER-NO-BATCH'), cohort: '' },
+          ],
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(`/admin/institutions/${otherId}/students`, 'POST', {
+          ...student('FILTER-OTHER'),
+          course: 'Other only',
+          cohort: '2030',
+        })
+      ).status,
+    ).toBe(200);
+    type Filters = {
+      institutions: { id: string; institutionId: string; name: string }[];
+      courses: { name: string; studentCount: number }[];
+      cohorts: { name: string; studentCount: number }[];
+    };
+    const filters = async (query = '') =>
+      (await envelope<Filters>(await request(`/admin/students/filters${query}`))).data;
+    const all = await filters();
+    expect(all.institutions).toEqual(
+      expect.arrayContaining([
+        { id: institutionId, institutionId: details.institutionId, name: details.name },
+        { id: otherId, institutionId: 'COLLEGE-002', name: 'Other College' },
+      ]),
+    );
+    expect(all.courses).toEqual([]);
+    expect(all.cohorts).toEqual([]);
+    const scoped = await filters(`?institutionId=${institutionId}`);
+    expect(scoped.courses).toEqual([
+      { name: 'B.Tech CSE', studentCount: 6 },
+      { name: 'MBA', studentCount: 2 },
+    ]);
+    expect(scoped.cohorts).toEqual([
+      { name: '2026', studentCount: 4 },
+      { name: '2027', studentCount: 1 },
+      { name: '2028', studentCount: 1 },
+      { name: '2029', studentCount: 1 },
+    ]);
+    const courseScope = await filters(`?institutionId=${institutionId}&course=b.tech%20cse`);
+    expect(courseScope.courses).toEqual(scoped.courses);
+    expect(courseScope.cohorts).toEqual([
+      { name: '2026', studentCount: 3 },
+      { name: '2027', studentCount: 1 },
+      { name: '2028', studentCount: 1 },
+    ]);
+    expect((await filters(`?institutionId=${otherId}&course=Other%20only`)).cohorts).toEqual([
+      { name: '2030', studentCount: 1 },
+    ]);
+    expect((await request('/admin/students/filters?course=MBA')).status).toBe(400);
+    expect((await request('/admin/students/filters?institutionId=bad')).status).toBe(400);
+    expect((await request(`/admin/students/filters?institutionId=${randomUUID()}`)).status).toBe(
+      404,
+    );
+    type Rows = { total: number; items: { externalId: string }[] };
+    const rows = async (query: string) =>
+      (await envelope<Rows>(await request(`/admin/students?${query}`))).data;
+    const scope = `institutionId=${institutionId}&course=b.tech%20cse&cohort=2026&pageSize=1`;
+    const first = await rows(`${scope}&page=1`);
+    const second = await rows(`${scope}&page=2`);
+    expect(first.total).toBe(3);
+    expect(second.total).toBe(3);
+    expect(first.items).toHaveLength(1);
+    expect(first.items[0]?.externalId).toBe('BULK-001');
+    expect(second.items[0]?.externalId).toBe('BULK-002');
+    expect((await rows(`${scope}&active=false`)).items[0]?.externalId).toBe('BULK-002');
+    expect((await rows(`${scope}&search=NEW`)).items[0]?.externalId).toBe('NEW-001');
+    expect((await rows(scope.replace('cohort=2026', 'cohort=2030'))).total).toBe(0);
+    const emptyId = (
+      await envelope<{ id: string }>(
+        await request('/admin/institutions', 'POST', {
+          ...details,
+          institutionId: 'FILTER-EMPTY',
+          name: 'Empty College',
+        }),
+      )
+    ).data.id;
+    const empty = await filters(`?institutionId=${emptyId}`);
+    expect(empty.courses).toEqual([]);
+    expect(empty.cohorts).toEqual([]);
+  });
+
   it('denies institution and student creation to student sessions', async () => {
     await context.signIn('STEP4-OWNER');
     expect((await context.request('/admin/institutions')).status).toBe(403);
+    expect((await context.request('/admin/students/filters')).status).toBe(403);
     expect(
       (await context.request('/admin/institutions', 'POST', details, randomUUID())).status,
     ).toBe(403);

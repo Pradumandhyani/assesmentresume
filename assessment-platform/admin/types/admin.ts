@@ -50,6 +50,11 @@ export interface Institution {
   address: string | null;
   studentCount: number;
 }
+export interface StudentFilters {
+  institutions: Pick<Institution, 'id' | 'institutionId' | 'name'>[];
+  courses: { name: string; studentCount: number }[];
+  cohorts: { name: string; studentCount: number }[];
+}
 export interface NewStudent {
   externalId: string;
   displayName: string;

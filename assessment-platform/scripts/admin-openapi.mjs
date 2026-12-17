@@ -136,6 +136,11 @@ export function addAdminContracts({
     ),
   });
   schemas.AdminStudentPage = page('AdminStudent');
+  schemas.AdminStudentFilters = object({
+    institutions: array(object({ id, institutionId: text, name: text })),
+    courses: array(object({ name: text, studentCount: integer() })),
+    cohorts: array(object({ name: text, studentCount: integer() })),
+  });
   const institutionFields = {
     institutionId: string({ minLength: 1, maxLength: 128 }),
     name: string({ minLength: 1, maxLength: 200 }),
@@ -424,6 +429,14 @@ export function addAdminContracts({
   get('/admin/dashboard', 'adminDashboard', 'AdminDashboard');
   get('/admin/settings', 'adminSettings', 'AdminSettings');
   get('/admin/students', 'adminStudents', 'AdminStudentPage', true);
+  paths['/admin/students'].get.parameters = [
+    ...params,
+    { name: 'cohort', in: 'query', schema: string({ minLength: 1, maxLength: 100 }) },
+  ];
+  get('/admin/students/filters', 'adminStudentFilters', 'AdminStudentFilters');
+  paths['/admin/students/filters'].get.parameters = params.filter((param) =>
+    ['institutionId', 'course'].includes(param.name),
+  );
   get('/admin/institutions', 'adminInstitutions', 'AdminInstitutionPage', true);
   get('/admin/institutions/{institutionId}', 'adminInstitutionDetail', 'AdminInstitution');
   get(

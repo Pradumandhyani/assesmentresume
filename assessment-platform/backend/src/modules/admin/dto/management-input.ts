@@ -26,8 +26,15 @@ export const pageInput = z
     studentId: z.string().uuid().optional(),
     institutionId: z.string().uuid().optional(),
     course: topic.optional(),
+    cohort: topic.optional(),
   })
   .strict();
+export const studentFiltersInput = pageInput
+  .pick({ institutionId: true, course: true })
+  .refine((value) => !value.course || !!value.institutionId, {
+    path: ['institutionId'],
+    message: 'Select an institution before choosing a course.',
+  });
 export const studentInput = z
   .object({
     active: z.boolean().optional(),
@@ -235,6 +242,7 @@ export const questionDraftImportInput = questionInput.safeExtend({
 export type AssessmentInput = z.infer<typeof assessmentInput>;
 export type QuestionInput = z.infer<typeof questionInput>;
 export type PageInput = z.infer<typeof pageInput>;
+export type StudentFiltersInput = z.infer<typeof studentFiltersInput>;
 export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (!result.success) {

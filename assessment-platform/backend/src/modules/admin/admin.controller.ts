@@ -32,6 +32,7 @@ import {
   assessmentInput,
   questionInput,
   studentInput,
+  studentFiltersInput,
   assignmentInput,
   revisionInput,
 } from './dto/management-input';
@@ -52,6 +53,9 @@ export class AdminController {
   }
   @Get('students') students(@Query() q: unknown) {
     return this.reports.students(parseInput(pageInput, q));
+  }
+  @Get('students/filters') studentFilters(@Query() q: unknown) {
+    return this.reports.studentFilters(parseInput(studentFiltersInput, q));
   }
   @Get('institutions') institutionList(@Query() q: unknown) {
     return this.institutions.list(parseInput(pageInput, q));

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '../../database/generated/client';
 import type { Environment } from '../../config/environment';
 import type { AuthIdentity } from '../auth/auth.types';
-import type { PageInput } from './dto/management-input';
+import type { PageInput, StudentFiltersInput } from './dto/management-input';
 import { ManagementRepository, missing } from './repositories/management.repository';
 import { QuestionAuthoringSecurity } from './question-management.service';
 const safeSubmissionResult = {
@@ -122,11 +122,45 @@ export class AdminReportingService {
       recentActions: recent.items,
     };
   }
+  async studentFilters(query: StudentFiltersInput) {
+    await this.repo.now();
+    const institutions = await this.repo.db.institution.findMany({
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: { id: true, institutionId: true, name: true },
+    });
+    if (!query.institutionId) return { institutions, courses: [], cohorts: [] };
+    if (!institutions.some((institution) => institution.id === query.institutionId))
+      throw missing();
+    const [courses, cohorts] = await Promise.all([
+      this.repo.db.student.groupBy({
+        by: ['course'],
+        where: { institutionId: query.institutionId, course: { not: null, notIn: [''] } },
+        _count: true,
+        orderBy: { course: 'asc' },
+      }),
+      this.repo.db.student.groupBy({
+        by: ['cohort'],
+        where: {
+          institutionId: query.institutionId,
+          ...(query.course ? { course: { equals: query.course, mode: 'insensitive' } } : {}),
+          cohort: { not: null, notIn: [''] },
+        },
+        _count: true,
+        orderBy: { cohort: 'asc' },
+      }),
+    ]);
+    return {
+      institutions,
+      courses: courses.map((row) => ({ name: row.course!, studentCount: row._count })),
+      cohorts: cohorts.map((row) => ({ name: row.cohort!, studentCount: row._count })),
+    };
+  }
   async students(query: PageInput) {
     await this.repo.now();
     const where: Prisma.StudentWhereInput = {
       ...(query.institutionId ? { institutionId: query.institutionId } : {}),
       ...(query.course ? { course: { equals: query.course, mode: 'insensitive' } } : {}),
+      ...(query.cohort ? { cohort: { equals: query.cohort, mode: 'insensitive' } } : {}),
       ...(query.search
         ? {
             OR: [

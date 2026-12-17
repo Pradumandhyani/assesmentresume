@@ -1,29 +1,44 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Link from 'next/link';
 import { Search, ShieldOff } from 'lucide-react';
 import type { EntityMutation } from '@/types/admin';
 import { useAdminMutation, useAdminQuery } from '@/hooks/use-admin';
 import { queryString } from '@/services/api-client';
-import type { Page, Student } from '@/types/admin';
+import type { Page, Student, StudentFilters } from '@/types/admin';
 import {
   Badge,
   ConfirmDialog,
   EmptyState,
   ErrorState,
+  Field,
   LoadingState,
   PageHeading,
   Pagination,
 } from '@/components/ui/management';
 export function StudentList({ institutionId }: { institutionId?: string }) {
+  const filterId = useId();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [active, setActive] = useState('');
   const [course, setCourse] = useState('');
+  const [cohort, setCohort] = useState('');
+  const [selectedInstitution, setSelectedInstitution] = useState('');
+  const scopedInstitutionId = institutionId || selectedInstitution;
   const [selected, setSelected] = useState<Student | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const institutions = useAdminQuery<StudentFilters>(
+    '/admin/students/filters',
+    undefined,
+    !institutionId,
+  );
+  const filters = useAdminQuery<StudentFilters>(
+    `/admin/students/filters${queryString({ institutionId: scopedInstitutionId, course })}`,
+    undefined,
+    !!scopedInstitutionId,
+  );
   const query = useAdminQuery<Page<Student>>(
-    `/admin/students${queryString({ page, pageSize: 20, search, active, institutionId, course })}`,
+    `/admin/students${queryString({ page, pageSize: 20, search, active, institutionId: scopedInstitutionId, course, cohort })}`,
   );
   const update = useAdminMutation<EntityMutation, { active: boolean }>(
     `/admin/students/${selected?.id ?? ''}`,
@@ -34,7 +49,7 @@ export function StudentList({ institutionId }: { institutionId?: string }) {
       <PageHeading
         eyebrow="PEOPLE"
         title="Students"
-        description="Manage account access and review assessment eligibility and progress."
+        description="Filter students by institution, course, and batch. Manage account access and review assessment progress."
         action={
           !institutionId && (
             <Link className="button" href="/institutions">
@@ -44,6 +59,90 @@ export function StudentList({ institutionId }: { institutionId?: string }) {
         }
       />
       <div className="panel">
+        <div className="table-toolbar student-filters">
+          {!institutionId && (
+            <Field label="Institution" htmlFor={`${filterId}-institution`}>
+              <select
+                id={`${filterId}-institution`}
+                value={selectedInstitution}
+                disabled={institutions.isPending || institutions.isError}
+                onChange={(event) => {
+                  setSelectedInstitution(event.target.value);
+                  setCourse('');
+                  setCohort('');
+                  setPage(1);
+                  setExpanded(null);
+                }}
+              >
+                <option value="">
+                  {institutions.isPending ? 'Loading institutions...' : 'All institutions'}
+                </option>
+                {institutions.data?.data.institutions.map((institution) => (
+                  <option key={institution.id} value={institution.id}>
+                    {institution.name} ({institution.institutionId})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <Field label="Course" htmlFor={`${filterId}-course`}>
+            <select
+              id={`${filterId}-course`}
+              disabled={!scopedInstitutionId || filters.isPending || filters.isError}
+              value={course}
+              onChange={(event) => {
+                setCourse(event.target.value);
+                setCohort('');
+                setPage(1);
+                setExpanded(null);
+              }}
+            >
+              <option value="">
+                {!scopedInstitutionId
+                  ? 'Select an institution first'
+                  : filters.isPending
+                    ? 'Loading courses...'
+                    : 'All courses'}
+              </option>
+              {filters.data?.data.courses.map((option) => (
+                <option key={option.name} value={option.name}>
+                  {option.name} ({option.studentCount})
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Batch / Cohort" htmlFor={`${filterId}-cohort`}>
+            <select
+              id={`${filterId}-cohort`}
+              disabled={!scopedInstitutionId || filters.isPending || filters.isError}
+              value={cohort}
+              onChange={(event) => {
+                setCohort(event.target.value);
+                setPage(1);
+                setExpanded(null);
+              }}
+            >
+              <option value="">
+                {!scopedInstitutionId
+                  ? 'Select an institution first'
+                  : filters.isPending
+                    ? 'Loading batches...'
+                    : 'All batches'}
+              </option>
+              {filters.data?.data.cohorts.map((option) => (
+                <option key={option.name} value={option.name}>
+                  {option.name} ({option.studentCount})
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        {!institutionId && institutions.isError && (
+          <ErrorState error={institutions.error} retry={() => void institutions.refetch()} />
+        )}
+        {scopedInstitutionId && filters.isError && (
+          <ErrorState error={filters.error} retry={() => void filters.refetch()} />
+        )}
         <div className="table-toolbar">
           <div className="search-input">
             <Search size={17} />
@@ -69,15 +168,6 @@ export function StudentList({ institutionId }: { institutionId?: string }) {
             <option value="true">Active</option>
             <option value="false">Disabled</option>
           </select>
-          <input
-            aria-label="Filter students by course"
-            placeholder="Exact course name"
-            value={course}
-            onChange={(e) => {
-              setCourse(e.target.value);
-              setPage(1);
-            }}
-          />
         </div>
         {query.isPending ? (
           <LoadingState />
@@ -86,7 +176,7 @@ export function StudentList({ institutionId }: { institutionId?: string }) {
         ) : query.data.data.items.length === 0 ? (
           <EmptyState
             title="No matching students"
-            description="Try another name, student ID, or account filter."
+            description="Try another institution, course, batch, name, student ID, or account filter."
           />
         ) : (
           <>
@@ -97,7 +187,7 @@ export function StudentList({ institutionId }: { institutionId?: string }) {
                     <th>Student</th>
                     <th>Student ID</th>
                     {!institutionId && <th>Institution</th>}
-                    <th>Cohort</th>
+                    <th>Batch / Cohort</th>
                     <th>Course</th>
                     <th>Access</th>
                     <th>Assessments</th>
