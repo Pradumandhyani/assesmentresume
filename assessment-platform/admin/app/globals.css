@@ -1472,3 +1472,19 @@ td a:hover {
   margin: 0;
   min-width: 0;
 }
+.submission-code {
+  width: min(560px, 100%);
+  min-width: 220px;
+  margin-top: 16px;
+  text-align: left;
+}
+.submission-code pre {
+  max-height: 420px;
+  overflow: auto;
+  padding: 16px;
+  background: var(--background, #f5f6f8);
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 8px;
+  white-space: pre;
+  font-size: 13px;
+}

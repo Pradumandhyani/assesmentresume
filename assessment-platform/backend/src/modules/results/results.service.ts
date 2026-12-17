@@ -6,6 +6,7 @@ import type { Prisma } from '../../database/generated/client';
 import { ApiException } from '../../common/http/api-error';
 import { cents, decimal, executionRules } from '../execution/grading';
 import { ResultsRepository } from './repositories/results.repository';
+import type { ListResultsDto } from './dto/list-results.dto';
 // Use-case boundary; concrete methods will follow the OpenAPI operation definitions.
 export interface ResultsServiceContract {
   readonly context: RequestContext;
@@ -118,10 +119,12 @@ export class ResultsService {
       where: { id, studentId },
       include: {
         result: true,
-        assessment: { select: { resultsReleaseAt: true } },
+        assessment: { select: { title: true, resultsReleaseAt: true } },
         questions: {
           orderBy: { position: 'asc' },
-          include: { questionVersion: { select: { maxScore: true } } },
+          include: {
+            questionVersion: { select: { title: true, difficulty: true, maxScore: true } },
+          },
         },
       },
     });
@@ -135,6 +138,8 @@ export class ResultsService {
       now,
       data: {
         attemptId: id,
+        assessmentTitle: attempt.assessment.title,
+        resultsReleaseAt: attempt.assessment.resultsReleaseAt?.toISOString() ?? null,
         attemptStatus: attempt.status,
         finalizationReason: attempt.finalizationReason,
         status: result?.status ?? 'PENDING',
@@ -157,12 +162,72 @@ export class ResultsService {
           const score = item && typeof item === 'object' && !Array.isArray(item) ? item : null;
           return {
             attemptQuestionId: q.id,
+            title: q.questionVersion.title,
+            difficulty: q.questionVersion.difficulty,
             finalSubmissionId: q.finalSubmissionId,
             scoringSubmissionId:
               typeof score?.scoringSubmissionId === 'string' ? score.scoringSubmissionId : null,
             verdict: typeof score?.verdict === 'string' ? score.verdict : null,
             score: typeof score?.score === 'string' ? score.score : null,
             maximumScore: q.questionVersion.maxScore.toString(),
+          };
+        }),
+      },
+    };
+  }
+  async list(studentId: string, query: ListResultsDto) {
+    const now = await this.db.now();
+    const where: Prisma.AssessmentAttemptWhereInput = {
+      studentId,
+      status: { in: ['FINALIZED', 'FINALIZING', 'VOIDED'] },
+    };
+    const [rows, total] = await Promise.all([
+      this.db.assessmentAttempt.findMany({
+        where,
+        orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        select: {
+          id: true,
+          status: true,
+          startedAt: true,
+          finalizedAt: true,
+          assessment: { select: { title: true, resultsReleaseAt: true } },
+          result: {
+            select: { status: true, totalScore: true, maximumScore: true, computedAt: true },
+          },
+          questions: { select: { questionVersion: { select: { maxScore: true } } } },
+        },
+      }),
+      this.db.assessmentAttempt.count({ where }),
+    ]);
+    return {
+      now,
+      data: {
+        page: query.page,
+        pageSize: query.pageSize,
+        total,
+        items: rows.map((row) => {
+          const released =
+            !!row.assessment.resultsReleaseAt && row.assessment.resultsReleaseAt <= now;
+          return {
+            attemptId: row.id,
+            assessmentTitle: row.assessment.title,
+            attemptStatus: row.status,
+            status: row.result?.status ?? 'PENDING',
+            feedbackReleased: released,
+            totalScore: released ? (row.result?.totalScore?.toString() ?? null) : null,
+            maximumScore:
+              row.result?.maximumScore.toString() ??
+              decimal(
+                row.questions.reduce(
+                  (n, q) => n + cents(q.questionVersion.maxScore.toString()),
+                  0n,
+                ),
+              ),
+            finalizedAt: row.finalizedAt?.toISOString() ?? null,
+            computedAt: row.result?.computedAt?.toISOString() ?? null,
+            resultsReleaseAt: row.assessment.resultsReleaseAt?.toISOString() ?? null,
           };
         }),
       },

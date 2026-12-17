@@ -14,6 +14,31 @@ const safeSubmissionResult = {
   cpuTimeMs: true,
   memoryKiB: true,
 };
+const resultInclude = {
+  attempt: {
+    include: {
+      student: {
+        select: {
+          id: true,
+          displayName: true,
+          externalId: true,
+          course: true,
+          cohort: true,
+          institution: { select: { id: true, institutionId: true, name: true } },
+        },
+      },
+      assessment: { select: { id: true, title: true } },
+      questions: {
+        orderBy: { position: 'asc' as const },
+        include: {
+          questionVersion: {
+            select: { title: true, difficulty: true, topicSnapshot: true, maxScore: true },
+          },
+        },
+      },
+    },
+  },
+};
 const csvCell = (v: unknown) => {
   let text = String(v ?? '');
   if (/^\s*[=+@\-＝＋－＠]|^[\t\r\n]/u.test(text)) text = "'" + text;
@@ -321,6 +346,7 @@ export class AdminReportingService {
           }
         : {}),
       ...(query.assessmentId ? { attemptQuestion: { assessmentId: query.assessmentId } } : {}),
+      ...(query.attemptId ? { attemptId: query.attemptId } : {}),
       ...(query.studentId
         ? {
             attemptQuestion: {
@@ -345,6 +371,7 @@ export class AdminReportingService {
         select: {
           id: true,
           attemptId: true,
+          attemptQuestionId: true,
           purpose: true,
           language: true,
           status: true,
@@ -373,6 +400,7 @@ export class AdminReportingService {
       items: rows.map((s) => ({
         id: s.id,
         attemptId: s.attemptId,
+        attemptQuestionId: s.attemptQuestionId,
         studentId: s.attemptQuestion.attempt.studentId,
         studentName: s.attemptQuestion.attempt.student.displayName,
         externalId: s.attemptQuestion.attempt.student.externalId,
@@ -392,43 +420,104 @@ export class AdminReportingService {
       pageSize: query.pageSize,
     };
   }
-  private resultWhere(query: PageInput): Prisma.AssessmentResultWhereInput {
+  async submissionDetail(identity: AuthIdentity, id: string) {
+    return this.repo.db.$transaction(async (tx) => {
+      await this.repo.assertActor(identity, tx);
+      const row = await tx.submission.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          attemptId: true,
+          attemptQuestionId: true,
+          sourceCode: true,
+          language: true,
+          purpose: true,
+          status: true,
+          acceptedAt: true,
+          completedAt: true,
+          result: { select: safeSubmissionResult },
+        },
+      });
+      if (!row) throw missing();
+      await this.repo.audit(tx, identity, 'submission.code_viewed', 'Submission', id, {
+        attemptId: row.attemptId,
+      });
+      return {
+        ...row,
+        acceptedAt: row.acceptedAt.toISOString(),
+        completedAt: row.completedAt?.toISOString() ?? null,
+        result: row.result ? { ...row.result, score: row.result.score.toString() } : null,
+      };
+    });
+  }
+  async resultDetail(id: string) {
+    await this.repo.now();
+    const row = await this.repo.db.assessmentResult.findUnique({
+      where: { attemptId: id },
+      include: resultInclude,
+    });
+    if (!row) throw missing();
     return {
+      ...this.resultView(row),
+      gradingPolicyVersion: row.gradingPolicyVersion,
+      startedAt: row.attempt.startedAt.toISOString(),
+      finalizedAt: row.attempt.finalizedAt?.toISOString() ?? null,
+      finalizationReason: row.attempt.finalizationReason,
+    };
+  }
+  private studentScope(query: PageInput): Prisma.StudentWhereInput {
+    return {
+      ...(query.institutionId ? { institutionId: query.institutionId } : {}),
+      ...(query.course ? { course: { equals: query.course, mode: 'insensitive' } } : {}),
+      ...(query.cohort ? { cohort: { equals: query.cohort, mode: 'insensitive' } } : {}),
+    };
+  }
+  private assignmentScope(query: PageInput): Prisma.AssessmentAssignmentWhereInput {
+    return {
+      ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}),
+      ...(query.studentId ? { studentId: query.studentId } : {}),
+      student: this.studentScope(query),
       ...(query.search
         ? {
             OR: [
-              {
-                attempt: {
-                  student: { externalId: { contains: query.search, mode: 'insensitive' } },
-                },
-              },
-              {
-                attempt: {
-                  student: { displayName: { contains: query.search, mode: 'insensitive' } },
-                },
-              },
-              {
-                attempt: { assessment: { title: { contains: query.search, mode: 'insensitive' } } },
-              },
+              { student: { externalId: { contains: query.search, mode: 'insensitive' } } },
+              { student: { displayName: { contains: query.search, mode: 'insensitive' } } },
+              { assessment: { title: { contains: query.search, mode: 'insensitive' } } },
             ],
           }
         : {}),
-      ...(query.assessmentId || query.studentId
-        ? {
-            attempt: {
-              ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}),
-              ...(query.studentId ? { studentId: query.studentId } : {}),
-            },
-          }
-        : {}),
+    };
+  }
+  private resultWhere(query: PageInput): Prisma.AssessmentResultWhereInput {
+    return {
+      attempt: {
+        ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}),
+        ...(query.studentId ? { studentId: query.studentId } : {}),
+        student: this.studentScope(query),
+        ...(query.search
+          ? {
+              OR: [
+                { student: { externalId: { contains: query.search, mode: 'insensitive' } } },
+                { student: { displayName: { contains: query.search, mode: 'insensitive' } } },
+                { assessment: { title: { contains: query.search, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
       ...(query.status && ['PENDING', 'COMPLETE', 'REQUIRES_REVIEW'].includes(query.status)
         ? { status: query.status as Prisma.EnumResultStatusFilter }
         : {}),
     };
   }
   private resultFilter(query: PageInput) {
+    const term = '%' + (query.search ?? '').replace(/[\\%_]/g, '\\$&') + '%';
     return Prisma.sql`${query.assessmentId ? Prisma.sql`AND a.assessment_id=${query.assessmentId}::uuid` : Prisma.empty} ${query.studentId ? Prisma.sql`AND a.student_id=${query.studentId}::uuid` : Prisma.empty}
-      ${query.search ? Prisma.sql`AND (EXISTS (SELECT 1 FROM students s WHERE s.id=a.student_id AND (s.external_id ILIKE ${'%' + query.search + '%'} OR s.display_name ILIKE ${'%' + query.search + '%'})) OR EXISTS (SELECT 1 FROM assessments x WHERE x.id=a.assessment_id AND x.title ILIKE ${'%' + query.search + '%'}))` : Prisma.empty}`;
+      AND EXISTS (SELECT 1 FROM students scope WHERE scope.id=a.student_id
+        ${query.institutionId ? Prisma.sql`AND scope.institution_id=${query.institutionId}::uuid` : Prisma.empty}
+        ${query.course ? Prisma.sql`AND lower(scope.course)=lower(${query.course})` : Prisma.empty}
+        ${query.cohort ? Prisma.sql`AND lower(scope.cohort)=lower(${query.cohort})` : Prisma.empty})
+      ${query.search ? Prisma.sql`AND (EXISTS (SELECT 1 FROM students s WHERE s.id=a.student_id AND (s.external_id ILIKE ${term} OR s.display_name ILIKE ${term})) OR EXISTS (SELECT 1 FROM assessments x WHERE x.id=a.assessment_id AND x.title ILIKE ${term}))` : Prisma.empty}
+      ${query.status && ['PENDING', 'COMPLETE', 'REQUIRES_REVIEW'].includes(query.status) ? Prisma.sql`AND r.status::text=${query.status}` : Prisma.empty}`;
   }
   private async resultRows(
     query: PageInput,
@@ -440,21 +529,7 @@ export class AdminReportingService {
       orderBy: { computedAt: 'desc' },
       take,
       skip,
-      include: {
-        attempt: {
-          include: {
-            student: { select: { id: true, displayName: true, externalId: true } },
-            assessment: { select: { id: true, title: true } },
-            questions: {
-              include: {
-                questionVersion: {
-                  select: { title: true, difficulty: true, topicSnapshot: true, maxScore: true },
-                },
-              },
-            },
-          },
-        },
-      },
+      include: resultInclude,
     });
   }
   private resultView(r: Awaited<ReturnType<AdminReportingService['resultRows']>>[number]) {
@@ -467,6 +542,9 @@ export class AdminReportingService {
       studentId: r.attempt.studentId,
       studentName: r.attempt.student.displayName,
       externalId: r.attempt.student.externalId,
+      institution: r.attempt.student.institution,
+      course: r.attempt.student.course,
+      cohort: r.attempt.student.cohort,
       status: r.status,
       totalScore: r.totalScore?.toString() ?? null,
       maximumScore: r.maximumScore.toString(),
@@ -477,6 +555,8 @@ export class AdminReportingService {
         );
         const item = score && typeof score === 'object' && !Array.isArray(score) ? score : null;
         return {
+          attemptQuestionId: q.id,
+          finalSubmissionId: q.finalSubmissionId,
           title: q.questionVersion.title,
           difficulty: q.questionVersion.difficulty,
           topics: q.questionVersion.topicSnapshot,
@@ -520,16 +600,13 @@ export class AdminReportingService {
       this.repo.db.assessmentAssignment.count({
         where: {
           status: 'ASSIGNED',
-          ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}),
-          ...(query.studentId ? { studentId: query.studentId } : {}),
+          ...this.assignmentScope(query),
         },
       }),
       this.repo.db.assessmentAttempt.count({
         where: {
           status: 'FINALIZED',
-          assignment: { status: 'ASSIGNED' },
-          ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}),
-          ...(query.studentId ? { studentId: query.studentId } : {}),
+          assignment: { status: 'ASSIGNED', ...this.assignmentScope(query) },
         },
       }),
     ]);
@@ -573,6 +650,10 @@ export class AdminReportingService {
         'Score',
         'Maximum',
         'Computed UTC',
+        'Institution ID',
+        'Institution',
+        'Course',
+        'Batch',
       ]
         .map(csvCell)
         .join(','),
@@ -586,6 +667,10 @@ export class AdminReportingService {
           r.totalScore?.toString() ?? '',
           r.maximumScore.toString(),
           r.computedAt?.toISOString() ?? '',
+          r.attempt.student.institution?.institutionId ?? '',
+          r.attempt.student.institution?.name ?? '',
+          r.attempt.student.course ?? '',
+          r.attempt.student.cohort ?? '',
         ]
           .map(csvCell)
           .join(','),

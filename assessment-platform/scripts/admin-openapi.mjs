@@ -39,13 +39,21 @@ export function addAdminContracts({
   const params = [
     { name: 'page', in: 'query', schema: integer({ minimum: 1, default: 1 }) },
     { name: 'pageSize', in: 'query', schema: integer({ minimum: 1, maximum: 100, default: 25 }) },
-    ...['search', 'active', 'status', 'assessmentId', 'studentId', 'institutionId', 'course'].map(
-      (name) => ({
-        name,
-        in: 'query',
-        schema: name.endsWith('Id') ? uuid() : string({ maxLength: 128 }),
-      }),
-    ),
+    ...[
+      'search',
+      'active',
+      'status',
+      'assessmentId',
+      'studentId',
+      'attemptId',
+      'institutionId',
+      'course',
+      'cohort',
+    ].map((name) => ({
+      name,
+      in: 'query',
+      schema: name.endsWith('Id') ? uuid() : string({ maxLength: 128 }),
+    })),
   ];
   schemas.AdminRevision = object({ revision: integer({ minimum: 1 }) });
   schemas.AdminMutation = object(
@@ -346,6 +354,7 @@ export function addAdminContracts({
   schemas.AdminSubmission = object({
     id,
     attemptId: id,
+    attemptQuestionId: id,
     studentId: id,
     studentName: text,
     externalId: text,
@@ -370,6 +379,18 @@ export function addAdminContracts({
     ),
   });
   schemas.AdminSubmissionPage = page('AdminSubmission');
+  schemas.AdminSubmissionDetail = object({
+    id,
+    attemptId: id,
+    attemptQuestionId: id,
+    sourceCode: string({ maxLength: 65536 }),
+    language: ref('Language'),
+    purpose: enums('RUN_PUBLIC', 'SUBMIT', 'FINAL'),
+    status: ref('SubmissionStatus'),
+    acceptedAt: utc(),
+    completedAt: time,
+    result: schemas.AdminSubmission.properties.result,
+  });
   schemas.AdminResult = object({
     id,
     attemptId: id,
@@ -378,12 +399,17 @@ export function addAdminContracts({
     studentId: id,
     studentName: text,
     externalId: text,
+    institution: nullable(object({ id, institutionId: text, name: text })),
+    course: nullable(text),
+    cohort: nullable(text),
     status: enums('PENDING', 'COMPLETE', 'REQUIRES_REVIEW'),
     totalScore: nullable(money),
     maximumScore: money,
     computedAt: time,
     questions: array(
       object({
+        attemptQuestionId: id,
+        finalSubmissionId: nullable(id),
         title: text,
         difficulty: ref('Difficulty'),
         topics: array(text),
@@ -393,6 +419,13 @@ export function addAdminContracts({
         submissionId: nullable(id),
       }),
     ),
+  });
+  schemas.AdminResultDetail = object({
+    ...schemas.AdminResult.properties,
+    gradingPolicyVersion: text,
+    startedAt: utc(),
+    finalizedAt: time,
+    finalizationReason: nullable(enums('STUDENT', 'EXPIRED', 'ADMIN_VOID')),
   });
   const grouped = array(object({ label: text, earned: money, maximum: money, count: integer() }));
   schemas.AdminAnalytics = object({
@@ -429,10 +462,6 @@ export function addAdminContracts({
   get('/admin/dashboard', 'adminDashboard', 'AdminDashboard');
   get('/admin/settings', 'adminSettings', 'AdminSettings');
   get('/admin/students', 'adminStudents', 'AdminStudentPage', true);
-  paths['/admin/students'].get.parameters = [
-    ...params,
-    { name: 'cohort', in: 'query', schema: string({ minLength: 1, maxLength: 100 }) },
-  ];
   get('/admin/students/filters', 'adminStudentFilters', 'AdminStudentFilters');
   paths['/admin/students/filters'].get.parameters = params.filter((param) =>
     ['institutionId', 'course'].includes(param.name),
@@ -516,7 +545,11 @@ export function addAdminContracts({
     },
   );
   get('/admin/submissions', 'adminSubmissions', 'AdminSubmissionPage', true);
+  get('/admin/submissions/{submissionId}', 'adminSubmissionDetail', 'AdminSubmissionDetail');
+  paths['/admin/submissions/{submissionId}'].get.description =
+    'Audited administrator review of a student source snapshot and aggregate marks. Private judge diagnostics and testcase payloads are excluded.';
   get('/admin/results', 'adminResults', 'AdminResultPage', true);
+  get('/admin/results/{attemptId}', 'adminResultDetail', 'AdminResultDetail');
   endpoint(
     'get',
     '/admin/results/export',

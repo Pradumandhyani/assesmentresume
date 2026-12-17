@@ -314,6 +314,8 @@ const schemas = {
   }),
   QuestionResultResponse: object({
     attemptQuestionId: uuid(),
+    title: string(),
+    difficulty: ref('Difficulty'),
     finalSubmissionId: nullable(uuid()),
     scoringSubmissionId: nullable(uuid()),
     verdict: nullable(ref('Verdict')),
@@ -322,6 +324,8 @@ const schemas = {
   }),
   AssessmentResultResponse: object({
     attemptId: uuid(),
+    assessmentTitle: string(),
+    resultsReleaseAt: nullable(utc()),
     status: enums('PENDING', 'COMPLETE', 'REQUIRES_REVIEW'),
     attemptStatus: ref('AttemptStatus'),
     finalizationReason: nullable(enums('STUDENT', 'EXPIRED', 'ADMIN_VOID')),
@@ -331,6 +335,24 @@ const schemas = {
     computedAt: nullable(utc()),
     releasedAt: nullable(utc()),
     questions: array(ref('QuestionResultResponse'), { minItems: 1, maxItems: 20 }),
+  }),
+  StudentResultSummary: object({
+    attemptId: uuid(),
+    assessmentTitle: string(),
+    attemptStatus: ref('AttemptStatus'),
+    status: enums('PENDING', 'COMPLETE', 'REQUIRES_REVIEW'),
+    feedbackReleased: { type: 'boolean' },
+    totalScore: nullable(score()),
+    maximumScore: score(),
+    finalizedAt: nullable(utc()),
+    computedAt: nullable(utc()),
+    resultsReleaseAt: nullable(utc()),
+  }),
+  StudentResultPage: object({
+    items: array(ref('StudentResultSummary')),
+    page: integer({ minimum: 1 }),
+    pageSize: integer({ minimum: 1, maximum: 100 }),
+    total: integer(),
   }),
   AssessmentCreateRequest: object({ title: string({ minLength: 1, maxLength: 200 }) }),
   AssessmentUpdateRequest: object({
@@ -1046,6 +1068,22 @@ endpoint(
   'STUDENT',
   ref('AssessmentResultResponse'),
   { implemented: 4 },
+);
+endpoint(
+  'get',
+  '/student/results',
+  'getStudentResults',
+  'results',
+  'List own previous results with marks withheld until their scheduled release',
+  'STUDENT',
+  ref('StudentResultPage'),
+  {
+    implemented: 5,
+    parameters: [
+      { name: 'page', in: 'query', schema: integer({ minimum: 1, default: 1 }) },
+      { name: 'pageSize', in: 'query', schema: integer({ minimum: 1, maximum: 100, default: 10 }) },
+    ],
+  },
 );
 paths['/attempts/{attemptId}/finalize'] = {
   post: {

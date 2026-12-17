@@ -26,6 +26,7 @@ import { useSession, useLogout } from '@/features/auth/use-auth';
 import { useAssessments } from '@/features/assessments/use-assessments';
 import { AssessmentCard } from '@/features/assessments/assessment-card';
 import { DashboardSkeleton } from './dashboard-skeleton';
+import { PreviousResults } from '@/features/results/previous-results';
 type Tab = 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CLOSED';
 const tabs: { id: Tab; label: string }[] = [
   { id: 'UPCOMING', label: 'Upcoming' },
@@ -148,11 +149,11 @@ export function StudentDashboard() {
             className="sidebar-link"
             onClick={() => {
               setTab('COMPLETED');
-              document.getElementById('assessments')?.scrollIntoView({ behavior: 'smooth' });
+              document.getElementById('previous-results')?.scrollIntoView({ behavior: 'smooth' });
             }}
           >
             <BookOpen size={19} />
-            Assessment history
+            Previous results
           </button>
         </nav>
         <div className="sidebar-bottom">
@@ -362,6 +363,7 @@ export function StudentDashboard() {
               )}
             </div>
           </section>
+          <PreviousResults />
           <div className="preparation-note">
             <span>
               <Sparkles size={20} />

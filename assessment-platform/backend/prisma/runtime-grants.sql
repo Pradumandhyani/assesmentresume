@@ -44,7 +44,7 @@ GRANT SELECT (id, email, role, is_active, auth_version) ON users TO assessment_a
 GRANT SELECT, INSERT ON institutions TO assessment_admin;
 GRANT INSERT ON users, students TO assessment_admin;
 GRANT SELECT (id, attempt_id, attempt_question_id, question_version_id, purpose, language,
-  status, accepted_at, completed_at, last_judge_error_code) ON submissions TO assessment_admin;
+  status, accepted_at, completed_at, last_judge_error_code, source_code) ON submissions TO assessment_admin;
 GRANT SELECT (id, verdict, passed_count, total_count, score, cpu_time_ms, memory_kib, submission_id)
   ON submission_results TO assessment_admin;
 GRANT INSERT, UPDATE ON assessments, assessment_rules, questions, question_topics, question_versions,

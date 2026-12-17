@@ -225,6 +225,12 @@ export class AdminController {
   @Get('submissions') submissions(@Query() q: unknown) {
     return this.reports.submissions(parseInput(pageInput, q));
   }
+  @Get('submissions/:id') submissionDetail(
+    @Req() r: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.reports.submissionDetail(r.identity!, id);
+  }
   @Get('results/export') async export(
     @Req() r: AuthRequest,
     @Query() q: unknown,
@@ -238,6 +244,9 @@ export class AdminController {
   }
   @Get('results') results(@Query() q: unknown) {
     return this.reports.results(parseInput(pageInput, q));
+  }
+  @Get('results/:attemptId') resultDetail(@Param('attemptId', ParseUUIDPipe) id: string) {
+    return this.reports.resultDetail(id);
   }
   @Get('audit-logs') audit(@Query() q: unknown) {
     return this.reports.audit(parseInput(pageInput, q));

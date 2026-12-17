@@ -940,6 +940,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/student/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List own previous results with marks withheld until their scheduled release
+         * @description List own previous results with marks withheld until their scheduled release Implemented in Step 5.
+         */
+        get: operations["getStudentResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attempts/{attemptId}/finalize": {
         parameters: {
             query?: never;
@@ -1332,6 +1352,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/submissions/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * adminSubmissionDetail
+         * @description Audited administrator review of a student source snapshot and aggregate marks. Private judge diagnostics and testcase payloads are excluded.
+         */
+        get: operations["adminSubmissionDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/results": {
         parameters: {
             query?: never;
@@ -1344,6 +1384,26 @@ export interface paths {
          * @description adminResults Implemented in Step 5.
          */
         get: operations["adminResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/results/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * adminResultDetail
+         * @description adminResultDetail Implemented in Step 5.
+         */
+        get: operations["adminResultDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1757,6 +1817,8 @@ export interface components {
         QuestionResultResponse: {
             /** Format: uuid */
             attemptQuestionId: string;
+            title: string;
+            difficulty: components["schemas"]["Difficulty"];
             finalSubmissionId: string | null;
             scoringSubmissionId: string | null;
             verdict: components["schemas"]["Verdict"] | null;
@@ -1767,6 +1829,8 @@ export interface components {
         AssessmentResultResponse: {
             /** Format: uuid */
             attemptId: string;
+            assessmentTitle: string;
+            resultsReleaseAt: string | null;
             /** @enum {string} */
             status: "PENDING" | "COMPLETE" | "REQUIRES_REVIEW";
             attemptStatus: components["schemas"]["AttemptStatus"];
@@ -1778,6 +1842,27 @@ export interface components {
             computedAt: string | null;
             releasedAt: string | null;
             questions: components["schemas"]["QuestionResultResponse"][];
+        };
+        StudentResultSummary: {
+            /** Format: uuid */
+            attemptId: string;
+            assessmentTitle: string;
+            attemptStatus: components["schemas"]["AttemptStatus"];
+            /** @enum {string} */
+            status: "PENDING" | "COMPLETE" | "REQUIRES_REVIEW";
+            feedbackReleased: boolean;
+            totalScore: string | null;
+            /** @description Exact decimal, serialized as a string. */
+            maximumScore: string;
+            finalizedAt: string | null;
+            computedAt: string | null;
+            resultsReleaseAt: string | null;
+        };
+        StudentResultPage: {
+            items: components["schemas"]["StudentResultSummary"][];
+            page: number;
+            pageSize: number;
+            total: number;
         };
         AssessmentScheduleRequest: {
             /**
@@ -2278,6 +2363,8 @@ export interface components {
             /** Format: uuid */
             attemptId: string;
             /** Format: uuid */
+            attemptQuestionId: string;
+            /** Format: uuid */
             studentId: string;
             studentName: string;
             externalId: string;
@@ -2311,6 +2398,33 @@ export interface components {
             pageSize: number;
             total: number;
         };
+        AdminSubmissionDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: uuid */
+            attemptQuestionId: string;
+            sourceCode: string;
+            language: components["schemas"]["Language"];
+            /** @enum {string} */
+            purpose: "RUN_PUBLIC" | "SUBMIT" | "FINAL";
+            status: components["schemas"]["SubmissionStatus"];
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC, ending in Z on responses.
+             */
+            acceptedAt: string;
+            completedAt: string | null;
+            result: {
+                verdict: components["schemas"]["Verdict"];
+                passedCount: number;
+                totalCount: number;
+                score: string;
+                cpuTimeMs: number | null;
+                memoryKiB: number | null;
+            } | null;
+        };
         AdminResult: {
             /** Format: uuid */
             id: string;
@@ -2323,12 +2437,23 @@ export interface components {
             studentId: string;
             studentName: string;
             externalId: string;
+            institution: {
+                /** Format: uuid */
+                id: string;
+                institutionId: string;
+                name: string;
+            } | null;
+            course: string | null;
+            cohort: string | null;
             /** @enum {string} */
             status: "PENDING" | "COMPLETE" | "REQUIRES_REVIEW";
             totalScore: string | null;
             maximumScore: string;
             computedAt: string | null;
             questions: {
+                /** Format: uuid */
+                attemptQuestionId: string;
+                finalSubmissionId: string | null;
                 title: string;
                 difficulty: components["schemas"]["Difficulty"];
                 topics: string[];
@@ -2337,6 +2462,52 @@ export interface components {
                 verdict: components["schemas"]["Verdict"] | null;
                 submissionId: string | null;
             }[];
+        };
+        AdminResultDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: uuid */
+            assessmentId: string;
+            assessmentTitle: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            externalId: string;
+            institution: {
+                /** Format: uuid */
+                id: string;
+                institutionId: string;
+                name: string;
+            } | null;
+            course: string | null;
+            cohort: string | null;
+            /** @enum {string} */
+            status: "PENDING" | "COMPLETE" | "REQUIRES_REVIEW";
+            totalScore: string | null;
+            maximumScore: string;
+            computedAt: string | null;
+            questions: {
+                /** Format: uuid */
+                attemptQuestionId: string;
+                finalSubmissionId: string | null;
+                title: string;
+                difficulty: components["schemas"]["Difficulty"];
+                topics: string[];
+                score: string | null;
+                maximumScore: string;
+                verdict: components["schemas"]["Verdict"] | null;
+                submissionId: string | null;
+            }[];
+            gradingPolicyVersion: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC, ending in Z on responses.
+             */
+            startedAt: string;
+            finalizedAt: string | null;
+            finalizationReason: ("STUDENT" | "EXPIRED" | "ADMIN_VOID") | null;
         };
         AdminAnalytics: {
             completionRate: number;
@@ -6073,6 +6244,7 @@ export interface operations {
                 status?: string;
                 assessmentId?: string;
                 studentId?: string;
+                attemptId?: string;
                 institutionId?: string;
                 course?: string;
                 cohort?: string;
@@ -6245,8 +6417,10 @@ export interface operations {
                 status?: string;
                 assessmentId?: string;
                 studentId?: string;
+                attemptId?: string;
                 institutionId?: string;
                 course?: string;
+                cohort?: string;
             };
             header?: never;
             path?: never;
@@ -7437,8 +7611,10 @@ export interface operations {
                 status?: string;
                 assessmentId?: string;
                 studentId?: string;
+                attemptId?: string;
                 institutionId?: string;
                 course?: string;
+                cohort?: string;
             };
             header?: never;
             path?: never;
@@ -8625,8 +8801,10 @@ export interface operations {
                 status?: string;
                 assessmentId?: string;
                 studentId?: string;
+                attemptId?: string;
                 institutionId?: string;
                 course?: string;
+                cohort?: string;
             };
             header?: never;
             path?: never;
@@ -10812,6 +10990,170 @@ export interface operations {
             };
         };
     };
+    getStudentResults: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StudentResultPage"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Session missing or expired */
+            401: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, ownership or CSRF denied */
+            403: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Resource absent or not owned */
+            404: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description State, revision or idempotency conflict */
+            409: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Attempt expired or finalized */
+            410: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Assessment publication or allocation rule failed */
+            422: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Per-student rate or concurrency limit exceeded */
+            429: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    /** @description Seconds until a retry may be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unexpected error; no internal diagnostic details returned */
+            500: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Dependency unavailable or admission backpressure */
+            503: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    /** @description Seconds until a retry may be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     finalizeAssessment: {
         parameters: {
             query?: never;
@@ -11480,8 +11822,10 @@ export interface operations {
                 status?: string;
                 assessmentId?: string;
                 studentId?: string;
+                attemptId?: string;
                 institutionId?: string;
                 course?: string;
+                cohort?: string;
             };
             header?: never;
             path?: never;
@@ -13007,8 +13351,10 @@ export interface operations {
                 status?: string;
                 assessmentId?: string;
                 studentId?: string;
+                attemptId?: string;
                 institutionId?: string;
                 course?: string;
+                cohort?: string;
             };
             header?: never;
             path: {
@@ -14373,8 +14719,10 @@ export interface operations {
                 status?: string;
                 assessmentId?: string;
                 studentId?: string;
+                attemptId?: string;
                 institutionId?: string;
                 course?: string;
+                cohort?: string;
             };
             header?: never;
             path?: never;
@@ -14534,6 +14882,169 @@ export interface operations {
             };
         };
     };
+    adminSubmissionDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSubmissionDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Session missing or expired */
+            401: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, ownership or CSRF denied */
+            403: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Resource absent or not owned */
+            404: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description State, revision or idempotency conflict */
+            409: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Attempt expired or finalized */
+            410: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Assessment publication or allocation rule failed */
+            422: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Per-student rate or concurrency limit exceeded */
+            429: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    /** @description Seconds until a retry may be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unexpected error; no internal diagnostic details returned */
+            500: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Dependency unavailable or admission backpressure */
+            503: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    /** @description Seconds until a retry may be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     adminResults: {
         parameters: {
             query?: {
@@ -14544,8 +15055,10 @@ export interface operations {
                 status?: string;
                 assessmentId?: string;
                 studentId?: string;
+                attemptId?: string;
                 institutionId?: string;
                 course?: string;
+                cohort?: string;
             };
             header?: never;
             path?: never;
@@ -14705,6 +15218,169 @@ export interface operations {
             };
         };
     };
+    adminResultDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminResultDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Session missing or expired */
+            401: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, ownership or CSRF denied */
+            403: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Resource absent or not owned */
+            404: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description State, revision or idempotency conflict */
+            409: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Attempt expired or finalized */
+            410: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Assessment publication or allocation rule failed */
+            422: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Per-student rate or concurrency limit exceeded */
+            429: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    /** @description Seconds until a retry may be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unexpected error; no internal diagnostic details returned */
+            500: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Dependency unavailable or admission backpressure */
+            503: {
+                headers: {
+                    /** @description Server-generated correlation ID */
+                    "X-Request-Id"?: string;
+                    /** @description private, no-store for authenticated and exam responses */
+                    "Cache-Control"?: string;
+                    /** @description Seconds until a retry may be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     adminExportResults: {
         parameters: {
             query?: {
@@ -14715,8 +15391,10 @@ export interface operations {
                 status?: string;
                 assessmentId?: string;
                 studentId?: string;
+                attemptId?: string;
                 institutionId?: string;
                 course?: string;
+                cohort?: string;
             };
             header?: never;
             path?: never;

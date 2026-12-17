@@ -1,7 +1,10 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import { Download, ChevronDown } from 'lucide-react';
 import { AssessmentFilter } from '@/components/assessment-filter';
+import { StudentScopeFilters, type StudentScope } from '@/components/student-scope-filters';
+import type { AdminResult as Result } from './result-types';
 import { useAdminQuery } from '@/hooks/use-admin';
 import { exportCsv, queryString } from '@/services/api-client';
 import type { Page } from '@/types/admin';
@@ -14,28 +17,6 @@ import {
   PageHeading,
   Pagination,
 } from '@/components/ui/management';
-interface Result {
-  id: string;
-  attemptId: string;
-  assessmentId: string;
-  assessmentTitle: string;
-  studentId: string;
-  studentName: string;
-  externalId: string;
-  status: string;
-  totalScore: string | null;
-  maximumScore: string;
-  computedAt: string | null;
-  questions: {
-    title: string;
-    difficulty: string;
-    topics: string[];
-    score: string | null;
-    maximumScore: string;
-    verdict: string | null;
-    submissionId: string | null;
-  }[];
-}
 interface Aggregate {
   label: string;
   earned: string | number;
@@ -53,19 +34,20 @@ export function ResultList({ initialAssessmentId = '' }: { initialAssessmentId?:
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [assessmentId, setAssessmentId] = useState(initialAssessmentId);
+  const [scope, setScope] = useState<StudentScope>({ institutionId: '', course: '', cohort: '' });
   const [expanded, setExpanded] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const [view, setView] = useState<'difficulty' | 'topics' | 'questions'>('difficulty');
   const query = useAdminQuery<Page<Result> & { analytics: Analytics }>(
-    `/admin/results${queryString({ page, pageSize: 20, search, assessmentId })}`,
+    `/admin/results${queryString({ page, pageSize: 20, search, assessmentId, ...scope })}`,
     10000,
   );
   async function download() {
     setExporting(true);
     setExportError('');
     try {
-      await exportCsv(`/admin/results/export${queryString({ assessmentId, search })}`);
+      await exportCsv(`/admin/results/export${queryString({ assessmentId, search, ...scope })}`);
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Export failed.');
     } finally {
@@ -78,7 +60,7 @@ export function ResultList({ initialAssessmentId = '' }: { initialAssessmentId?:
       <PageHeading
         eyebrow="OUTCOMES"
         title="Results & analytics"
-        description="Review immutable backend-calculated scores and assessment performance."
+        description="Filter results by institution, course and batch. Review each student's marks and submissions."
         action={
           <button
             className="button"
@@ -96,6 +78,14 @@ export function ResultList({ initialAssessmentId = '' }: { initialAssessmentId?:
         </p>
       )}
       <div className="panel">
+        <StudentScopeFilters
+          value={scope}
+          onChange={(value) => {
+            setScope(value);
+            setPage(1);
+            setExpanded(null);
+          }}
+        />
         <div className="table-toolbar">
           <input
             aria-label="Search results"
@@ -184,6 +174,7 @@ export function ResultList({ initialAssessmentId = '' }: { initialAssessmentId?:
                 <thead>
                   <tr>
                     <th>Student</th>
+                    <th>Institution / course / batch</th>
                     <th>Assessment</th>
                     <th>Evaluation</th>
                     <th>Score</th>
@@ -199,6 +190,12 @@ export function ResultList({ initialAssessmentId = '' }: { initialAssessmentId?:
                         <small>{result.externalId}</small>
                       </td>
                       <td>
+                        <strong>{result.institution?.name ?? 'Unassigned institution'}</strong>
+                        <small>
+                          {result.course ?? 'No course'} · {result.cohort ?? 'No batch'}
+                        </small>
+                      </td>
+                      <td>
                         {result.assessmentTitle}
                         <small className="mono">{result.attemptId}</small>
                       </td>
@@ -211,6 +208,12 @@ export function ResultList({ initialAssessmentId = '' }: { initialAssessmentId?:
                       </td>
                       <td>{result.computedAt ? dateTime(result.computedAt) : 'Pending'}</td>
                       <td>
+                        <Link
+                          className="text-button"
+                          href={`/results/attempts/${result.attemptId}`}
+                        >
+                          View analysis
+                        </Link>
                         <button
                           className="text-button"
                           aria-expanded={expanded === result.id}

@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './brand.css';
 @import './workspace.css';
+@import './results.css';
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

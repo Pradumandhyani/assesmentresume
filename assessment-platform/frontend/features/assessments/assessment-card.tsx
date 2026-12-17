@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { attemptApi } from '@/services/attempt-api';
 import {
   CalendarDays,
@@ -191,6 +192,11 @@ export function AssessmentCard({
           <p className="score-summary">
             Score: {item.result.totalScore} / {item.result.maximumScore}
           </p>
+        )}
+        {a.attemptId && ['FINALIZED', 'VOIDED'].includes(a.attemptStatus ?? '') && (
+          <Link className="result-link" href={`/results/${a.attemptId}`}>
+            View result breakdown
+          </Link>
         )}
         <span className="server-time-note">Schedule verified by the server</span>
       </div>

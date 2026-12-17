@@ -224,6 +224,20 @@ test('admin-authored immutable question bank connects to a durable student attem
       .getByRole('button', { name: 'Submit final answers', exact: true })
       .click();
     await expect(student.getByText('Your final answers are locked')).toBeVisible();
+    await student.goto('/dashboard#previous-results');
+    const history = student.getByRole('region', { name: 'Previous results', exact: true });
+    const pastResult = history.getByRole('row').filter({ hasText: title });
+    await expect(pastResult).toContainText('Grading in progress');
+    await pastResult.getByRole('link', { name: 'View result', exact: true }).click();
+    await expect(student).toHaveURL(new RegExp(`/results/${attemptId}$`));
+    await expect(student.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(
+      student.getByRole('region', { name: 'Question results' }).getByRole('article'),
+    ).toHaveCount(4);
+    await expect(
+      student.getByText('Awaiting result release', { exact: true }).first(),
+    ).toBeVisible();
+    expect(await student.locator('body').textContent()).not.toContain('87320000');
     await page.goto(`${adminOrigin}/assessments/${assessmentId}`);
     await page.getByRole('tab', { name: 'Live monitoring' }).click();
     await expect(page.getByText(externalId, { exact: true })).toBeVisible();

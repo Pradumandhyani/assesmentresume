@@ -524,6 +524,192 @@ describe('Step 5 administration-to-student HTTP/PostgreSQL workflow with a sandb
     );
   });
 
+  it('reviews every source snapshot through an audited admin endpoint and keeps student history private until release', async () => {
+    const detail = (
+      await envelope<{
+        totalScore: string;
+        questions: { attemptQuestionId: string; title: string; submissionId: string }[];
+      }>(await request(`/admin/results/${attempt.id}`))
+    ).data;
+    expect(detail.totalScore).toBe('70');
+    expect(detail.questions).toHaveLength(4);
+    const id = detail.questions[0]!.submissionId;
+    const stored = await context.prisma.submission.findUniqueOrThrow({ where: { id } });
+    const source = await request(`/admin/submissions/${id}`);
+    expect(source.status).toBe(200);
+    expect((await envelope<{ sourceCode: string }>(source)).data.sourceCode).toBe(
+      stored.sourceCode,
+    );
+    expect(
+      await context.prisma.auditLog.count({
+        where: { action: 'submission.code_viewed', entityId: id },
+      }),
+    ).toBe(1);
+    const submissions = (
+      await envelope<{ total: number; items: { attemptId: string; attemptQuestionId: string }[] }>(
+        await request(`/admin/submissions?attemptId=${attempt.id}&pageSize=2`),
+      )
+    ).data;
+    expect(submissions.total).toBeGreaterThan(4);
+    expect(submissions.items).toHaveLength(2);
+    expect(
+      submissions.items.every((s) => s.attemptId === attempt.id && !!s.attemptQuestionId),
+    ).toBe(true);
+    await context.signIn('STEP4-OWNER');
+    expect((await context.request(`/admin/submissions/${id}`)).status).toBe(403);
+    const history = (
+      await envelope<{ items: { attemptId: string; totalScore: string | null }[] }>(
+        await context.request('/student/results'),
+      )
+    ).data;
+    expect(history.items.find((row) => row.attemptId === attempt.id)?.totalScore).toBeNull();
+    expect((await context.request('/student/results?pageSize=101')).status).toBe(400);
+    expect((await context.request('/student/results?studentId=' + randomUUID())).status).toBe(400);
+    const student = await context.prisma.student.findUniqueOrThrow({
+      where: { externalId: 'STEP4-OWNER' },
+    });
+    const release = (
+      await context.prisma.assessment.findUniqueOrThrow({ where: { id: assessmentId } })
+    ).resultsReleaseAt!;
+    const clock = jest
+      .spyOn(context.prisma, 'now')
+      .mockResolvedValue(new Date(release.getTime() + 1));
+    try {
+      const results = context.app.get(ResultsService);
+      const released = await results.get(student.id, attempt.id);
+      expect(released.data).toMatchObject({
+        feedbackReleased: true,
+        totalScore: '70',
+        assessmentTitle: expect.any(String),
+      });
+      expect(released.data.questions.every((q) => q.title && q.score !== null)).toBe(true);
+      const past = await results.list(student.id, { page: 1, pageSize: 10 });
+      expect(past.data.items.find((row) => row.attemptId === attempt.id)).toMatchObject({
+        totalScore: '70',
+        feedbackReleased: true,
+      });
+    } finally {
+      clock.mockRestore();
+    }
+    await context.signIn('STEP4-OTHER');
+    expect((await context.request(`/results/${attempt.id}`)).status).toBe(404);
+    expect(JSON.stringify(await (await context.request('/student/results')).json())).not.toContain(
+      attempt.id,
+    );
+    await context.signIn('STEP4-OWNER');
+  });
+
+  it('scopes result rows, charts, completion totals and CSV to the same institution, course and batch', async () => {
+    const institutions = await Promise.all(
+      ['A', 'B'].map((code) =>
+        context.prisma.institution.create({
+          data: {
+            institutionId: `RESULT-${code}`,
+            name: `Result College ${code}`,
+            mainFaculty: 'Faculty',
+            email: `results-${code}@test.invalid`,
+            phone: '0000000000',
+          },
+        }),
+      ),
+    );
+    for (const [index, externalId] of ['STEP4-OWNER', 'STEP4-OTHER'].entries())
+      await context.prisma.student.update({
+        where: { externalId },
+        data: {
+          institutionId: institutions[index]!.id,
+          course: 'CSE',
+          cohort: '2026',
+        },
+      });
+    const other = await context.start('STEP4-OTHER');
+    for (const q of other.questions) {
+      expect(
+        (
+          await context.request(`/attempts/${other.id}/drafts/${q.id}/PYTHON`, 'PUT', {
+            sourceCode: '# contract-wrong\nprint(0)\n',
+            expectedRevision: 0,
+          })
+        ).status,
+      ).toBe(200);
+    }
+    expect(
+      (
+        await context.request(
+          `/attempts/${other.id}/finalize`,
+          'POST',
+          {
+            expectedStateVersion: other.stateVersion,
+          },
+          randomUUID(),
+        )
+      ).status,
+    ).toBe(202);
+    const broker = new ContractBroker();
+    const judge = new JudgeService(
+      context.prisma,
+      broker,
+      context.catalog,
+      context.keys,
+      context.app.get(ResultsService),
+    );
+    const jobs = await context.prisma.submission.findMany({
+      where: { attemptId: other.id, purpose: 'FINAL' },
+    });
+    for (const job of jobs) {
+      const q = other.questions.find((q) => q.questionVersionId === job.questionVersionId)!;
+      broker.outputs = new Map(
+        judgeFixtures.find((f) => f.title === q.title)!.cases.map((c) => [c.input, c.output]),
+      );
+      await judge.evaluate(job.id, job.judgeGeneration);
+    }
+    for (const [index, expectedAttempt] of [attempt.id, other.id].entries()) {
+      const params = new URLSearchParams({
+        institutionId: institutions[index]!.id,
+        course: 'cse',
+        cohort: '2026',
+      });
+      const report = (
+        await envelope<{
+          total: number;
+          items: { attemptId: string; institution: { id: string }; course: string }[];
+          analytics: {
+            difficulty: { count: number; earned: string }[];
+            scoreDistribution: { count: number }[];
+            completionRate: number;
+          };
+        }>(await request(`/admin/results?${params}`))
+      ).data;
+      expect(report.total).toBe(1);
+      expect(report.items[0]).toMatchObject({
+        attemptId: expectedAttempt,
+        institution: { id: institutions[index]!.id },
+        course: 'CSE',
+      });
+      expect(report.analytics.difficulty.reduce((n, group) => n + group.count, 0)).toBe(4);
+      expect(report.analytics.difficulty.reduce((n, group) => n + Number(group.earned), 0)).toBe(
+        index === 0 ? 70 : 0,
+      );
+      expect(report.analytics.scoreDistribution.reduce((n, group) => n + group.count, 0)).toBe(1);
+      expect(report.analytics.completionRate).toBe(index === 0 ? 0.5 : 1);
+      const csv = await (await request(`/admin/results/export?${params}`)).text();
+      expect(csv).toContain('"Institution ID","Institution","Course","Batch"');
+      expect(csv).toContain(`"RESULT-${index === 0 ? 'A' : 'B'}"`);
+      expect(csv).not.toContain(`"RESULT-${index === 0 ? 'B' : 'A'}"`);
+      params.set('course', 'MBA');
+      const empty = (
+        await envelope<{
+          total: number;
+          analytics: { difficulty: unknown[]; completionRate: number };
+        }>(await request(`/admin/results?${params}`))
+      ).data;
+      expect(empty.total).toBe(0);
+      expect(empty.analytics.difficulty).toEqual([]);
+      expect(empty.analytics.completionRate).toBe(0);
+    }
+    await context.signIn('STEP4-OWNER');
+  });
+
   it('protects published versions and rejects stale draft revisions without changing assigned content', async () => {
     const question = authored[0]!;
     expect(
@@ -880,6 +1066,13 @@ describe('Step 5 administration-to-student HTTP/PostgreSQL workflow with a sandb
     try {
       const reports = context.app.get(AdminReportingService);
       expect((await reports.students({ page: 1, pageSize: 2 })).items).toHaveLength(2);
+      const analysis = await reports.resultDetail(attempt.id);
+      expect(analysis.totalScore).toBe('70');
+      const source = await reports.submissionDetail(
+        adminIdentity,
+        analysis.questions[0]!.submissionId!,
+      );
+      expect(source.sourceCode).toContain('contract-correct');
       expect((await context.app.get(AssessmentManagementService).detail(assessmentId)).id).toBe(
         assessmentId,
       );
