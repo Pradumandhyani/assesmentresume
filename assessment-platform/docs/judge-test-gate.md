@@ -1,9 +1,13 @@
 # Step 4 real judge release gate
 
-**Not run in this workspace.** The Windows host has no Docker, Linux runtime, Redis server or
-available remote judge host. The user explicitly requested implementation and documentation
-of this gate. Unit/HTTP/PostgreSQL tests use an explicit sandbox transport double and do not
-prove isolation, compiler compatibility, native Redis recovery or 500-student capacity.
+**Last real run: 2026-12-17, all 16 tests passed.** The suite ran on a disposable Railway
+Sandbox VM with real Docker, gVisor, mutually authenticated broker connections and a separate
+test-only Redis instance. Python, Java and C++ used the exact production image digests. The
+reviewed runtime was gVisor `release-20261207.4` in `ptrace` mode; Railway's inherited seccomp
+notification listener conflicts with gVisor's default `systrap` mode. See
+[production execution](production-execution.md) for the deployed topology and operational notes.
+This regression result does not establish 500-student capacity or replace the additional
+review and load measurements listed below.
 
 Keep `EXECUTION_ENABLED=false` until this gate and deployment review succeed. This is a separate
 opt-in suite, excluded from ordinary backend tests. Missing prerequisites fail the suite;

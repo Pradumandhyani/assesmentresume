@@ -6,7 +6,15 @@ import { pathToFileURL } from 'node:url';
 
 // Railway supplies secrets as variables. Materialize only the files required by
 // existing adapters, in a process-private directory. Never print their contents.
-export function prepareRuntimeFiles(env = process.env) {
+export function prepareRuntimeFiles(env = process.env, workload = 'api') {
+  const judgeSecrets = [
+    'TESTCASE_KEYRING_BASE64',
+    'SANDBOX_CA_BASE64',
+    'SANDBOX_CERT_BASE64',
+    'SANDBOX_KEY_BASE64',
+  ];
+  if (workload !== 'judge' && judgeSecrets.some((key) => env[key]))
+    throw new Error('Judge secrets are only permitted in the judge worker.');
   let directory;
   const secretFile = (name, content) => {
     directory ??= mkdtempSync(join(tmpdir(), 'assessment-runtime-'));
@@ -44,6 +52,31 @@ export function prepareRuntimeFiles(env = process.env) {
     env.QUESTION_KEYRING_FILE = secretFile('question-keyring.json', json);
     delete env.QUESTION_KEYRING_BASE64;
   }
+  if (env.TESTCASE_KEYRING_BASE64) {
+    const json = Buffer.from(env.TESTCASE_KEYRING_BASE64, 'base64').toString('utf8');
+    const keyring = JSON.parse(json);
+    const classes = ['PUBLIC', 'HIDDEN', 'DIAGNOSTICS'];
+    if (
+      !Array.isArray(keyring.keys) ||
+      keyring.keys.length > 100 ||
+      keyring.keys.some((key) => !key || !classes.includes(key.dataClass)) ||
+      classes.some((kind) => !keyring.keys.some((key) => key.dataClass === kind))
+    )
+      throw new Error('A complete judge testcase keyring is required.');
+    // TestcaseKeyring validates IDs, historical keys and AES material at worker startup.
+    env.TESTCASE_KEYRING_FILE = secretFile('testcase-keyring.json', json);
+    delete env.TESTCASE_KEYRING_BASE64;
+  }
+  for (const [variable, target, filename] of [
+    ['SANDBOX_CA_BASE64', 'SANDBOX_CA_FILE', 'sandbox-ca.pem'],
+    ['SANDBOX_CERT_BASE64', 'SANDBOX_CERT_FILE', 'judge-client.pem'],
+    ['SANDBOX_KEY_BASE64', 'SANDBOX_KEY_FILE', 'judge-client-key.pem'],
+  ]) {
+    if (!env[variable]) continue;
+    // The mTLS client validates the certificate chain and key when it connects.
+    env[target] = secretFile(filename, Buffer.from(env[variable], 'base64'));
+    delete env[variable];
+  }
   if (env.SANDBOX_TOOLCHAIN_CATALOG_BASE64) {
     const json = Buffer.from(env.SANDBOX_TOOLCHAIN_CATALOG_BASE64, 'base64').toString('utf8');
     const catalog = JSON.parse(json);
@@ -70,11 +103,11 @@ export function prepareRuntimeFiles(env = process.env) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  prepareRuntimeFiles();
   const entry = process.argv[2];
   if (
     !['dist/main.js', 'dist/workers/outbox/main.js', 'dist/workers/judge/main.js'].includes(entry)
   )
     throw new Error('Unknown production entry point.');
+  prepareRuntimeFiles(process.env, entry === 'dist/workers/judge/main.js' ? 'judge' : 'api');
   await import(pathToFileURL(resolve(entry)).href);
 }

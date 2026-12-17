@@ -44,6 +44,63 @@ test('cloud administration process rejects judge diagnostics keys and invalid CA
   );
 });
 
+test('API and maintenance workloads reject worker-only secrets before materializing files', () => {
+  for (const workload of ['api', 'maintenance'])
+    for (const key of [
+      'TESTCASE_KEYRING_BASE64',
+      'SANDBOX_CA_BASE64',
+      'SANDBOX_CERT_BASE64',
+      'SANDBOX_KEY_BASE64',
+    ])
+      assert.throws(() => prepareRuntimeFiles({ [key]: 'private' }, workload), /only permitted/);
+});
+
+test('cloud judge retains historical testcase keys and privately provisions mTLS files', () => {
+  const keyring = {
+    keys: ['PUBLIC', 'HIDDEN', 'DIAGNOSTICS', 'HIDDEN'].map((dataClass, index) => ({
+      id: `test-key-${index}`,
+      dataClass,
+      base64: Buffer.alloc(32, index + 1).toString('base64'),
+    })),
+  };
+  const env = {
+    TESTCASE_KEYRING_BASE64: Buffer.from(JSON.stringify(keyring)).toString('base64'),
+    SANDBOX_CA_BASE64: Buffer.from('test-ca').toString('base64'),
+    SANDBOX_CERT_BASE64: Buffer.from('test-client-certificate').toString('base64'),
+    SANDBOX_KEY_BASE64: Buffer.from('test-client-private-key').toString('base64'),
+  };
+  prepareRuntimeFiles(env, 'judge');
+  const paths = [
+    env.TESTCASE_KEYRING_FILE,
+    env.SANDBOX_CA_FILE,
+    env.SANDBOX_CERT_FILE,
+    env.SANDBOX_KEY_FILE,
+  ];
+  try {
+    assert.deepEqual(JSON.parse(readFileSync(env.TESTCASE_KEYRING_FILE, 'utf8')), keyring);
+    assert.equal(readFileSync(env.SANDBOX_KEY_FILE, 'utf8'), 'test-client-private-key');
+    assert.ok(Object.keys(env).every((key) => !key.endsWith('_BASE64')));
+    for (const path of paths) {
+      assert.equal(dirname(path), dirname(paths[0]));
+      if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
+    }
+  } finally {
+    rmSync(dirname(paths[0]), { recursive: true });
+  }
+  assert.throws(
+    () =>
+      prepareRuntimeFiles(
+        {
+          TESTCASE_KEYRING_BASE64: Buffer.from(
+            JSON.stringify({ keys: keyring.keys.slice(0, 2) }),
+          ).toString('base64'),
+        },
+        'judge',
+      ),
+    /complete judge/,
+  );
+});
+
 test('database variables use the provided CA with hostname verification, preserving credentials and query parameters', () => {
   const env = {
     DATABASE_TLS_CA_BASE64: Buffer.from(rootCertificates[0]).toString('base64'),
