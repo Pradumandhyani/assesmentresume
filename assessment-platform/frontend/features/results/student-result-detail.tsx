@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { attemptApi } from '@/services/attempt-api';
 import { ApiError } from '@/services/api-client';
@@ -98,13 +99,66 @@ export function StudentResultDetail({ attemptId }: { attemptId: string }) {
                   </article>
                 ))}
               </div>
-              <Link className="result-link" href={`/attempts/${result.attemptId}`}>
-                Review your saved answers
-              </Link>
+              <SavedAnswers attemptId={result.attemptId} questions={result.questions} />
             </section>
           </>
         )
       )}
     </main>
+  );
+}
+
+function SavedAnswers({
+  attemptId,
+  questions,
+}: {
+  attemptId: string;
+  questions: { attemptQuestionId: string; title: string }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const history = useQuery({
+    queryKey: ['attempt-history', attemptId],
+    queryFn: ({ signal }) => attemptApi.history(attemptId, signal),
+    enabled: open,
+    retry: (count, error) =>
+      !(error instanceof ApiError && [401, 403, 404].includes(error.status)) && count < 1,
+  });
+  return (
+    <div className="saved-answer-review">
+      <button className="result-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Review your saved answers
+      </button>
+      {open && (
+        <div role="region" aria-label="Saved answers">
+          {history.isPending ? (
+            <p role="status">Loading saved answers...</p>
+          ) : history.isError ? (
+            <div role="alert">
+              {history.error.message}{' '}
+              <button onClick={() => void history.refetch()}>Retry saved answers</button>
+            </div>
+          ) : !history.data?.data.items.length ? (
+            <p>No submitted answers are available yet.</p>
+          ) : (
+            history.data.data.items.map((answer) => (
+              <details key={answer.id}>
+                <summary>
+                  {questions.find(
+                    (question) => question.attemptQuestionId === answer.attemptQuestionId,
+                  )?.title ?? 'Question'}{' '}
+                  · {answer.language} · {answer.purpose.replaceAll('_', ' ')}
+                </summary>
+                <p>
+                  Submitted {resultDate(answer.acceptedAt)} · {answer.status.replaceAll('_', ' ')}
+                </p>
+                <pre>
+                  <code>{answer.sourceCode}</code>
+                </pre>
+              </details>
+            ))
+          )}
+        </div>
+      )}
+    </div>
   );
 }

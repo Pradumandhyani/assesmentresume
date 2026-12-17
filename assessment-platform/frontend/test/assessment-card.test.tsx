@@ -6,7 +6,8 @@ import { AssessmentCard } from '@/features/assessments/assessment-card';
 import { studentApi } from '@/services/api-client';
 import type { components } from '@/types/api';
 const open = '2026-10-11T10:00:00Z';
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 function item(
   canStart: boolean,
   reason: 'READY' | 'NOT_OPEN' | 'CANCELLED' = canStart ? 'READY' : 'NOT_OPEN',
@@ -85,5 +86,14 @@ describe('start button server eligibility', () => {
   it('does not start a cancelled assessment', () => {
     setup(item(false, 'CANCELLED'));
     expect(screen.getByRole('button', { name: 'Start Assessment' })).toBeDisabled();
+  });
+  it('opens results instead of reopening a finished coding screen', async () => {
+    const completed = item(false);
+    completed.assessment.attemptId = 'completed-attempt';
+    completed.assessment.attemptStatus = 'FINALIZED';
+    completed.category = 'COMPLETED';
+    setup(completed);
+    await userEvent.click(screen.getByRole('button', { name: 'View results' }));
+    expect(push).toHaveBeenCalledWith('/results/completed-attempt');
   });
 });

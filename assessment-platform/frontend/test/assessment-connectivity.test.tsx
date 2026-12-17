@@ -5,9 +5,8 @@ import { AssessmentWorkspace } from '@/features/attempts/assessment-workspace';
 import { ApiError } from '@/services/api-client';
 import { attemptApi, type Attempt, type Envelope, type Question } from '@/services/attempt-api';
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
-}));
+const navigation = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => navigation }));
 vi.mock('next/dynamic', () => ({
   default: () =>
     function Editor({
@@ -34,6 +33,7 @@ vi.mock('@/services/attempt-api', () => ({
     get: vi.fn(),
     question: vi.fn(),
     heartbeat: vi.fn(),
+    finalize: vi.fn(),
     save: vi.fn(),
     execute: vi.fn(),
     submission: vi.fn(),
@@ -129,6 +129,7 @@ function setup(overrides: Partial<Attempt> = {}) {
       <AssessmentWorkspace attemptId={attemptId} />
     </QueryClientProvider>,
   );
+  return { client, response };
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -140,6 +141,7 @@ beforeEach(() => {
   vi.mocked(attemptApi.save).mockRejectedValue(disconnected);
   vi.mocked(attemptApi.execute).mockRejectedValue(disconnected);
   vi.mocked(attemptApi.heartbeat).mockRejectedValue(disconnected);
+  vi.mocked(attemptApi.finalize).mockRejectedValue(disconnected);
 });
 afterEach(() => {
   clients.forEach((client) => client.clear());
@@ -218,17 +220,71 @@ describe('assessment connection recovery', () => {
     expect(screen.getByRole('button', { name: 'Submit Solution' })).toBeEnabled();
   });
 
-  it('still locks editing and submission at the server deadline while offline', async () => {
+  it('closes the editor at the deadline while retaining unsent recovery drafts offline', async () => {
     setup({ expiresAt: '2026-12-05T10:00:30Z' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Code editor' }), {
+      target: { value: 'print(42)' },
+    });
     act(() => {
       onlineManager.setOnline(false);
       monotonic += 31000;
     });
-    await waitFor(() =>
-      expect(screen.getByRole('textbox', { name: 'Code editor' })).toHaveAttribute('readonly'),
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/dashboard'));
+    expect(screen.queryByRole('textbox', { name: 'Code editor' })).toBeNull();
+    expect(sessionStorage.getItem(`assessment-pending:student-1:${attemptId}`)).toContain(
+      'print(42)',
     );
-    for (const name of ['Run Code', 'Submit Solution', 'Submit Assessment'])
-      expect(screen.getByRole('button', { name })).toBeDisabled();
+  });
+
+  it.each(['FINALIZING', 'FINALIZED', 'VOIDED'] as const)(
+    'returns %s attempts to the dashboard without mounting an editor',
+    async (status) => {
+      setup({ status });
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/dashboard'));
+      expect(screen.queryByRole('textbox', { name: 'Code editor' })).toBeNull();
+      expect(attemptApi.heartbeat).not.toHaveBeenCalled();
+    },
+  );
+
+  it('closes an active editor when another tab or server reconciliation completes the attempt', async () => {
+    const { client, response } = setup();
+    await screen.findByRole('textbox', { name: 'Code editor' });
+    act(() => {
+      client.setQueryData(['attempt', attemptId], {
+        ...response,
+        data: { ...response.data, status: 'FINALIZING' },
+      });
+    });
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/dashboard'));
+    expect(screen.queryByRole('textbox', { name: 'Code editor' })).toBeNull();
+  });
+
+  it('waits for final submission confirmation before returning to the dashboard', async () => {
+    let confirm!: (response: Envelope<Attempt>) => void;
+    vi.mocked(attemptApi.finalize).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          confirm = resolve;
+        }),
+    );
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Assessment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit final answers' }));
+    await waitFor(() => expect(attemptApi.finalize).toHaveBeenCalledTimes(1));
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Code editor' })).toBeVisible();
+    act(() => confirm({ meta, data: { ...attempt, status: 'FINALIZING' } }));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/dashboard'));
+    expect(screen.queryByRole('textbox', { name: 'Code editor' })).toBeNull();
+  });
+
+  it('keeps the attempt open when final submission is not confirmed', async () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Assessment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit final answers' }));
+    await screen.findAllByRole('alert');
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Code editor' })).toBeVisible();
   });
 
   it('preserves server execution availability checks', () => {

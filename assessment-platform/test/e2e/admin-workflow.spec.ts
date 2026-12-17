@@ -223,7 +223,8 @@ test('admin-authored immutable question bank connects to a durable student attem
       .getByRole('dialog')
       .getByRole('button', { name: 'Submit final answers', exact: true })
       .click();
-    await expect(student.getByText('Your final answers are locked')).toBeVisible();
+    await expect(student).toHaveURL(/\/dashboard$/);
+    await expect(student.locator('.monaco-editor')).toHaveCount(0);
     await student.goto('/dashboard#previous-results');
     const history = student.getByRole('region', { name: 'Previous results', exact: true });
     const pastResult = history.getByRole('row').filter({ hasText: title });

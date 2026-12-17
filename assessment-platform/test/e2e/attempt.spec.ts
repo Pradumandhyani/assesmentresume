@@ -98,8 +98,11 @@ test('coding workspace persists language drafts, recovers refresh and finalizes 
   } finally {
     releaseFinalization();
   }
-  await expect(page.getByText('Your final answers are locked')).toBeVisible();
-  await expect(page.getByLabel('Programming language')).toBeDisabled();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator('.monaco-editor')).toHaveCount(0);
+  await page.goto(url);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator('.monaco-editor')).toHaveCount(0);
   const history = (await (
     await page.request.get(`/api/v1/attempts/${attemptId}/history`)
   ).json()) as { data: { items: { sourceCode: string; purpose: string; status: string }[] } };

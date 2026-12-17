@@ -115,7 +115,7 @@ export function AssessmentWorkspace({ attemptId }: { attemptId: string }) {
       </div>
     );
   return (
-    <Workspace
+    <AttemptScreen
       key={`${session.data.data.student.id}:${attemptId}`}
       attempt={query.data}
       student={session.data.data.student}
@@ -126,21 +126,63 @@ export function AssessmentWorkspace({ attemptId }: { attemptId: string }) {
     />
   );
 }
-function Workspace({
-  attempt,
-  student,
-  refresh,
-  connectionError,
-}: {
+function AttemptScreen(props: {
   attempt: Envelope<Attempt>;
   student: { id: string; externalId: string; displayName: string };
   refresh: () => void;
   connectionError: string | null;
 }) {
+  const router = useRouter();
+  const cache = useQueryClient();
+  const a = props.attempt.data;
+  const clock = useExamClock(props.attempt.meta.serverNow, a.expiresAt, props.attempt.timing);
+  const closed = a.status !== 'IN_PROGRESS' || clock.expired;
+  const redirected = useRef(false);
+  useEffect(() => {
+    if (!closed || redirected.current) return;
+    redirected.current = true;
+    const refreshDashboard = () => {
+      void cache.invalidateQueries({ queryKey: ['assessments'] });
+      void cache.invalidateQueries({ queryKey: ['previous-results'] });
+    };
+    refreshDashboard();
+    if (a.status === 'IN_PROGRESS') {
+      // Let the server freeze expired work even after this screen unmounts.
+      // Recovery drafts stay in session storage if the connection is unavailable.
+      void attemptApi
+        .get(a.id)
+        .then((response) => {
+          cache.setQueryData(['attempt', a.id], response);
+          refreshDashboard();
+        })
+        .catch(() => undefined);
+    }
+    router.replace('/dashboard');
+  }, [closed, a.id, a.status, cache, router]);
+  if (closed)
+    return (
+      <div className="workspace-loading" role="status">
+        <p>Assessment ended. Returning to your dashboard...</p>
+      </div>
+    );
+  return <Workspace {...props} clock={clock} />;
+}
+function Workspace({
+  attempt,
+  student,
+  refresh,
+  connectionError,
+  clock,
+}: {
+  attempt: Envelope<Attempt>;
+  student: { id: string; externalId: string; displayName: string };
+  refresh: () => void;
+  connectionError: string | null;
+  clock: ReturnType<typeof useExamClock>;
+}) {
   const router = useRouter(),
     cache = useQueryClient();
   const a = attempt.data;
-  const clock = useExamClock(attempt.meta.serverNow, a.expiresAt, attempt.timing);
   // Keep local work and retries available offline; the server-anchored deadline still applies.
   const readOnly = a.status !== 'IN_PROGRESS' || clock.expired;
   useEffect(() => {
@@ -190,7 +232,6 @@ function Workspace({
   const storage = useRef<
     Array<{ questionId: string; language: Language; source: string; revision: number }>
   >([]);
-  const expiryRequested = useRef(false);
   const finalRequest = useRef<{ key: string; version: number } | null>(null);
   const persist = useCallback(
     (drafts: BufferDraft[]) => {
@@ -265,12 +306,6 @@ function Workspace({
   }, [content.data, a.drafts, question.id, store]);
   useDraftAutosave(store, readOnly);
   useEffect(() => {
-    if (clock.expired && a.status === 'IN_PROGRESS' && !expiryRequested.current) {
-      expiryRequested.current = true;
-      refresh();
-    }
-  }, [clock.expired, a.status, refresh]);
-  useEffect(() => {
     const unload = (e: BeforeUnloadEvent) => {
       if (store.hasUnsaved()) {
         e.preventDefault();
@@ -296,15 +331,6 @@ function Workspace({
   }, [store, refresh]);
   const current = buffers[draftKey(question.id, language)];
   const execution = useExecution(a.id, question.id, language, refresh);
-  const finalResult = useQuery({
-    queryKey: ['assessment-result', a.id],
-    queryFn: ({ signal }) => attemptApi.result(a.id, signal),
-    enabled: a.status === 'FINALIZING' || a.status === 'FINALIZED',
-    refetchInterval: (query) =>
-      !query.state.data?.data.feedbackReleased || query.state.data.data.status === 'PENDING'
-        ? 5000
-        : false,
-  });
   const feedback = resultTab === 'public' ? execution.publicSubmission : execution.hiddenSubmission;
   const startExecution = useCallback(
     (purpose: 'RUN_PUBLIC' | 'SUBMIT') => {
@@ -479,48 +505,10 @@ function Workspace({
           History
         </button>
       </nav>
-      {a.status !== 'IN_PROGRESS' ? (
-        <div className="attempt-status-banner" role="status">
-          <Check size={18} />
-          <div>
-            <strong>
-              {a.status === 'VOIDED'
-                ? 'This attempt has been voided'
-                : 'Your final answers are locked'}
-            </strong>
-            <span>
-              {a.status === 'FINALIZING'
-                ? 'Your four final answers are saved. Grading is pending.'
-                : finalResult.data?.data.status === 'REQUIRES_REVIEW'
-                  ? 'An infrastructure failure requires review; no final score is fabricated.'
-                  : finalResult.data?.data.totalScore !== null &&
-                      finalResult.data?.data.totalScore !== undefined
-                    ? `Final score: ${finalResult.data.data.totalScore} / ${finalResult.data.data.maximumScore}.`
-                    : 'Grading is complete. Scores follow the assessment release policy.'}
-            </span>
-            {finalResult.data?.data.finalizationReason === 'EXPIRED' && (
-              <span>Time expired; accepted evaluations were preserved.</span>
-            )}
-            {finalResult.error && (
-              <span role="alert">
-                Could not refresh grading status.{' '}
-                <button
-                  onClick={() => {
-                    void finalResult.refetch();
-                  }}
-                >
-                  Retry
-                </button>
-              </span>
-            )}
-          </div>
+      {clock.warning && (
+        <div className="exam-warning" role="status">
+          {clock.warning}
         </div>
-      ) : (
-        clock.warning && (
-          <div className="exam-warning" role="status">
-            {clock.warning}
-          </div>
-        )
       )}
       {(connectionError || !clock.synchronized || storageError) && (
         <div className="workspace-notice" role="status">

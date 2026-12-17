@@ -36,6 +36,22 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.saved-answer-review details {
+  margin-top: 16px;
+}
+.saved-answer-review summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.saved-answer-review pre {
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre;
+  padding: 16px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 8px;
+  font-size: 13px;
+}
 .result-pagination {
   display: flex;
   justify-content: flex-end;

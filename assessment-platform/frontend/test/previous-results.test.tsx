@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { PreviousResults } from '@/features/results/previous-results';
 import { StudentResultDetail } from '@/features/results/student-result-detail';
 
@@ -77,5 +78,48 @@ describe('student previous results', () => {
     await screen.findByText('Marks pending');
     expect(screen.getByText('Awaiting result release')).toBeVisible();
     expect(screen.queryByText('18 / 20 marks')).toBeNull();
+  });
+  it('reviews submitted answers on the result page without reopening the code editor', async () => {
+    const fetch = vi.fn(
+      async (path: string) =>
+        new Response(
+          JSON.stringify({
+            data: path.endsWith('/history')
+              ? {
+                  items: [
+                    {
+                      id: 'submission',
+                      attemptQuestionId: 'q',
+                      language: 'PYTHON',
+                      purpose: 'FINAL',
+                      status: 'COMPLETED',
+                      sourceCode: 'print(42)',
+                      acceptedAt: summary.finalizedAt,
+                    },
+                  ],
+                }
+              : {
+                  ...summary,
+                  questions: [
+                    {
+                      attemptQuestionId: 'q',
+                      title: 'Print a number',
+                      difficulty: 'EASY',
+                      score: '18',
+                      maximumScore: '20',
+                      verdict: 'ACCEPTED',
+                    },
+                  ],
+                },
+            meta: {},
+          }),
+        ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    mount(<StudentResultDetail attemptId="attempt-1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Review your saved answers' }));
+    await screen.findByText('print(42)');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(document.querySelector('a[href="/attempts/attempt-1"]')).toBeNull();
   });
 });

@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { attemptApi } from '@/services/attempt-api';
 import {
   CalendarDays,
@@ -32,6 +31,7 @@ export function AssessmentCard({
   onRefresh: () => void;
 }) {
   const { assessment: a, rules } = item;
+  const viewResults = !!a.attemptId && !item.eligibility.canResume;
   const clock = useServerClock(serverNow);
   const boundary = useRef(false);
   const [dialog, setDialog] = useState(false);
@@ -168,7 +168,11 @@ export function AssessmentCard({
         <Button
           className="primary-button start-button"
           disabled={(!canStart && !a.attemptId) || check.isPending || start.isPending}
-          onClick={() => (a.attemptId ? router.push(`/attempts/${a.attemptId}`) : check.mutate())}
+          onClick={() =>
+            a.attemptId
+              ? router.push(`/${viewResults ? 'results' : 'attempts'}/${a.attemptId}`)
+              : check.mutate()
+          }
         >
           {check.isPending ? (
             <LoaderCircle size={17} className="spin" />
@@ -180,7 +184,7 @@ export function AssessmentCard({
           {item.eligibility.canResume
             ? 'Resume Assessment'
             : a.attemptId
-              ? 'Review answers'
+              ? 'View results'
               : 'Start Assessment'}
         </Button>
         {check.error && (
@@ -192,11 +196,6 @@ export function AssessmentCard({
           <p className="score-summary">
             Score: {item.result.totalScore} / {item.result.maximumScore}
           </p>
-        )}
-        {a.attemptId && ['FINALIZED', 'VOIDED'].includes(a.attemptStatus ?? '') && (
-          <Link className="result-link" href={`/results/${a.attemptId}`}>
-            View result breakdown
-          </Link>
         )}
         <span className="server-time-note">Schedule verified by the server</span>
       </div>
