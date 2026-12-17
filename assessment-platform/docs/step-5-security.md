@@ -31,6 +31,26 @@ release aggregates only. Student DB roles cannot SELECT hidden testcase cipherte
 diagnostics. Admin browser hidden-case editing is deliberately privileged; treat that device
 and session as sensitive, never cache/export raw hidden tests or ship them in a public preview.
 
+## CI dependency correction executed 2026-12-17
+
+The reported GitHub failure was reproduced against the npm registry: **1 critical and
+10 moderate** findings. Both browser applications resolved `vitest > vite` to 8.3.4,
+affected by [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7), which
+allows remote code execution through a network-exposed development server.
+
+A version-scoped workspace override replaces affected Vite 8.3 releases with **8.3.7**.
+The regenerated lockfile resolves both Vitest installations to that patched release and
+updates its Rolldown dependency to **1.2.19**, above the advisory's fixed 1.2.17 minimum.
+The workspace configuration and lockfile must be committed together for GitHub's
+`pnpm install --frozen-lockfile` step.
+
+The exact CI command, `node scripts/audit-dependencies.mjs`, now exits 0 with
+`deployGatePassed: true`, **0 high, 0 critical and 10 moderate** findings. The production
+audit also exits 0 with **0 high, 0 critical and 2 moderate** findings. The existing
+high/critical rejection policy remains enforced; no advisory was suppressed. Raw reports
+are saved under ignored `artifacts/security/`. Frozen-lockfile installation, the full
+format check, 60 frontend tests, 38 admin tests and 12 dependency-remediation tests passed.
+
 ## CI dependency audit correction executed 2026-12-05
 
 The GitHub audit failure was reproduced against the npm registry. Its legacy response counted
