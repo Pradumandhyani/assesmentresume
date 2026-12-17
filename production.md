@@ -1,5 +1,25 @@
 # Production deployment: Railway and Vercel
 
+## Students filter release repair — 17 December 2026
+
+The admin frontend requested `/api/v1/admin/students/filters`, but Railway was still serving
+the older backend without that endpoint. The new release failed readiness checks because
+`EXECUTION_ENABLED=true` had been set on `admin-api` while no judge worker was deployed.
+
+Restoring `EXECUTION_ENABLED=false` on `admin-api` and redeploying commit
+`b5e8bcba609d8d050bee1e23519914c69419aa34` succeeded. Authenticated checks through the Vercel
+admin now return **200** for both the student list and filter endpoint. Institution, course
+and batch filtering was verified against two existing institutions. No student or assessment
+records were changed by verification. Student execution still requires its separate judge setup.
+
+The institution browser test now selects the admission course field by its textbox role,
+avoiding the duplicate `Course` label shared with the student filter dropdown. The same test
+also exercises institution/course/batch filtering on the main Students page.
+All three application builds and all **14 desktop/mobile browser tests** passed locally.
+
+Private release and verification evidence is in
+`assessment-platform/.local/production/student-filters-*.json`.
+
 ## Institution and assessment release status — 30 November 2026
 
 The 404 was caused by an outdated `admin-api` release from 23 November. It predated the

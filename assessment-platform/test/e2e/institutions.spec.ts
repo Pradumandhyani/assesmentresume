@@ -27,7 +27,7 @@ test('creates an institution and adds single, CSV and Excel students', async ({ 
   await page.getByLabel('Student name').fill('Single Student');
   await page.getByLabel('Student email').fill(`${prefix}-single@example.test`);
   await page.getByLabel('Password', { exact: true }).fill('Single-password-123!');
-  await page.getByLabel('Course', { exact: true }).fill('B.Tech CSE');
+  await page.getByRole('textbox', { name: 'Course', exact: true }).fill('B.Tech CSE');
   await page.getByRole('button', { name: 'Save student' }).click();
   await expect(page.getByRole('status')).toContainText('Student added');
   await expect(page.getByRole('cell', { name: `${prefix}-single`, exact: true })).toBeVisible();
@@ -60,6 +60,21 @@ test('creates an institution and adds single, CSV and Excel students', async ({ 
     await expect(
       page.getByRole('cell', { name: `${prefix}-${source}`, exact: true }),
     ).toBeVisible();
+  // The Students page uses the same institution-scoped filters as the detail page.
+  const institutionId = new URL(page.url()).pathname.split('/').at(-1)!;
+  await page.goto(`${origin}/students`);
+  await page.getByLabel('Institution', { exact: true }).selectOption(institutionId);
+  await page.getByRole('combobox', { name: 'Course', exact: true }).selectOption('B.Tech CSE');
+  await page.getByLabel('Batch / Cohort', { exact: true }).selectOption('2026');
+  await expect(page.getByRole('cell', { name: `${prefix}-csv`, exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: `${prefix}-single`, exact: true })).toHaveCount(0);
+  await page.getByLabel('Batch / Cohort', { exact: true }).selectOption('');
+  for (const source of ['single', 'csv', 'xlsx'])
+    await expect(
+      page.getByRole('cell', { name: `${prefix}-${source}`, exact: true }),
+    ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Unable to load this view' })).toHaveCount(0);
+  await page.goto(`${origin}/institutions/${institutionId}`);
   // The institution shortcut carries the scope into assessment creation.
   await page.getByRole('link', { name: 'Create assessment for this institution' }).click();
   await expect(page.getByLabel('Assign students when creating this assessment')).toBeChecked();
