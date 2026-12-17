@@ -44,7 +44,9 @@ export function StudentResultDetail({ attemptId }: { attemptId: string }) {
               <h2>
                 {result.feedbackReleased && result.totalScore !== null
                   ? `${result.totalScore} / ${result.maximumScore} marks`
-                  : resultStatus(result)}
+                  : result.feedbackReleased
+                    ? 'Result pending'
+                    : 'Marks not released'}
               </h2>
               {!result.feedbackReleased && (
                 <p>

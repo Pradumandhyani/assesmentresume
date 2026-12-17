@@ -70,7 +70,7 @@ export function ResultDetail({ attemptId }: { attemptId: string }) {
       </section>
       <section className="panel form-panel" aria-label="Question marks">
         <h2>Marks by question</h2>
-        <div className="result-question-list">
+        <div className="result-analysis-questions">
           {result.questions.map((q, index) => (
             <div key={q.attemptQuestionId}>
               <h3>

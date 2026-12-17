@@ -1488,3 +1488,23 @@ td a:hover {
   white-space: pre;
   font-size: 13px;
 }
+.result-analysis-questions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 16px;
+}
+.result-analysis-questions > div {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+}
+.result-analysis-questions > div > div:not(.submission-code) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.submission-code > strong {
+  display: block;
+}
