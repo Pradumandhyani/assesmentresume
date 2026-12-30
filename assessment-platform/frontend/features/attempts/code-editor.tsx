@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import Editor, { loader, type OnMount } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
 import type { Language } from '@/services/attempt-api';
-loader.config({ paths: { vs: '/monaco/vs' } });
+import { appPath } from '@/lib/paths';
+loader.config({ paths: { vs: appPath('/monaco/vs') } });
 const languages = { PYTHON: 'python', JAVA: 'java', CPP: 'cpp' } as const;
 const emptyMarkers: editor.IMarkerData[] = [];
 const snippets = {

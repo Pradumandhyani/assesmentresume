@@ -1,4 +1,5 @@
 import type { operations } from '@/types/api';
+import { appPath } from '@/lib/paths';
 export type ApiSuccess<K extends keyof operations> = operations[K] extends {
   responses: { 200: { content: { 'application/json': infer T } } };
 }
@@ -17,7 +18,7 @@ export class ApiError extends Error {
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(appPath(path), {
       ...options,
       credentials: 'include',
       cache: 'no-store',

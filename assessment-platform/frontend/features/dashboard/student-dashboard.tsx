@@ -27,6 +27,7 @@ import { useAssessments } from '@/features/assessments/use-assessments';
 import { AssessmentCard } from '@/features/assessments/assessment-card';
 import { DashboardSkeleton } from './dashboard-skeleton';
 import { PreviousResults } from '@/features/results/previous-results';
+import { appPath } from '@/lib/paths';
 type Tab = 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CLOSED';
 const tabs: { id: Tab; label: string }[] = [
   { id: 'UPCOMING', label: 'Upcoming' },
@@ -124,12 +125,12 @@ export function StudentDashboard() {
   return (
     <div className="dashboard-shell">
       <aside className="sidebar">
-        <a href="/dashboard" aria-label="RedResume Assessment dashboard">
+        <a href={appPath('/dashboard')} aria-label="RedResume Assessment dashboard">
           <PlatformLogo />
         </a>
         <div className="sidebar-section">WORKSPACE</div>
         <nav aria-label="Workspace">
-          <a className="sidebar-link selected" href="/dashboard" aria-current="page">
+          <a className="sidebar-link selected" href={appPath('/dashboard')} aria-current="page">
             <LayoutDashboard size={19} />
             Overview
             <span className="nav-current-dot" />

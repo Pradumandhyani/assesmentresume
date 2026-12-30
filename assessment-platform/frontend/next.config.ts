@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 // A Vercel deployment cannot reach this computer's loopback API. Fail at build
 // time instead of publishing a page with an unusable or insecure proxy target.
 if (process.env.VERCEL === '1') {
@@ -7,9 +8,20 @@ if (process.env.VERCEL === '1') {
     throw new Error('Vercel requires BACKEND_API_URL to be the exact HTTPS Railway API origin.');
 }
 const config: NextConfig = {
+  basePath,
   poweredByHeader: false,
   reactStrictMode: true,
   output: 'standalone',
+  async redirects() {
+    if (!basePath) return [];
+    // Preserve the existing Vercel entry points after mounting the app under RedResumes.
+    return ['/', '/login', '/dashboard', '/attempts/:id', '/results/:id'].map((source) => ({
+      source,
+      destination: source === '/' ? basePath : `${basePath}${source}`,
+      basePath: false as const,
+      permanent: false,
+    }));
+  },
   async headers() {
     return [
       {
